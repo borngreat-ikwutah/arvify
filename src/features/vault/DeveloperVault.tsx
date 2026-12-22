@@ -34,7 +34,7 @@ import {
   SecretCategory,
   SecretEnvironment,
   VaultAuditAction
-} from '../../shared/types/index';
+} from '@/shared/types/index';
 import {
   deriveMasterKey,
   createVaultCanary,
@@ -51,8 +51,8 @@ import {
   HIDE_EXAMPLE_SECRETS_KEY,
   readStoredBoolean,
   writeStoredBoolean
-} from '../../shared/workItems';
-import { EXAMPLE_VAULT_SECRETS } from '../../shared/data/examples';
+} from '@/shared/workItems';
+import { EXAMPLE_VAULT_SECRETS } from '@/shared/data/examples';
 
 interface DeveloperVaultProps {
   secrets: VaultSecret[];

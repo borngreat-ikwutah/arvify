@@ -25,9 +25,9 @@ import {
   AutomationTemplateCategory,
   ProjectWorkspace,
   N8nWorkflow
-} from '../../shared/types/index';
-import { EXAMPLE_AUTOMATION_TEMPLATES } from '../../shared/data/examples';
-import { splitTemplates, isDemoWorkspace } from '../../shared/workItems';
+} from '@/shared/types/index';
+import { EXAMPLE_AUTOMATION_TEMPLATES } from '@/shared/data/examples';
+import { splitTemplates, isDemoWorkspace } from '@/shared/workItems';
 
 interface AutomationTemplateLibraryProps {
   activeWorkspace?: ProjectWorkspace;

@@ -19,7 +19,7 @@ import {
   Layers,
   Sparkles
 } from 'lucide-react';
-import { VaultSecret } from '../../shared/types/index';
+import { VaultSecret } from '@/shared/types/index';
 import { ConnectionsManager } from './ConnectionsManager';
 
 export type IntegrationStatus = 'available' | 'connected' | 'disconnected' | 'error';

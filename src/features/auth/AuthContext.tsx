@@ -6,9 +6,9 @@ import {
   signOut as fbSignOut
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db, googleProvider } from '../../shared/platform/firebase';
-import { generateInitialsAvatar } from '../repository/versionControl';
-import { UserProfile } from '../../shared/types/index';
+import { auth, db, googleProvider } from '@/shared/platform/firebase';
+import { generateInitialsAvatar } from '@/features/repository/versionControl';
+import { UserProfile } from '@/shared/types/index';
 
 export type AuthErrorReason =
   | 'popup_blocked'

@@ -8,7 +8,7 @@
  */
 
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup } from 'firebase/auth';
-import { auth } from '../../shared/platform/firebase';
+import { auth } from '@/shared/platform/firebase';
 
 export const WORKSPACE_SCOPES: string[] = [
   'https://www.googleapis.com/auth/gmail.readonly',

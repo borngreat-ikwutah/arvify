@@ -46,8 +46,8 @@ import {
   KnowledgeDocument,
   KnowledgeCitation,
   KnowledgeChunk
-} from '../../shared/types/index';
-import { scanContentForSecrets } from '../repository/versionControl';
+} from '@/shared/types/index';
+import { scanContentForSecrets } from '@/features/repository/versionControl';
 import {
   resolveAiKeyStatus,
   formatFriendlyAiError,
@@ -56,9 +56,9 @@ import {
   getModelDisplayName,
   getGuestLimitError,
   FriendlyAiError
-} from '../vault/aiKeyHelper';
-import { isDemoAgent, splitAgents, isDemoWorkspace, splitWorkspaces } from '../../shared/workItems';
-import { EXAMPLE_WORKSPACES, EXAMPLE_AGENTS } from '../../shared/data/examples';
+} from '@/features/vault/aiKeyHelper';
+import { isDemoAgent, splitAgents, isDemoWorkspace, splitWorkspaces } from '@/shared/workItems';
+import { EXAMPLE_WORKSPACES, EXAMPLE_AGENTS } from '@/shared/data/examples';
 
 interface AIAgentBuilderProps {
   agents: AIAgent[];

@@ -15,7 +15,7 @@ import {
   Tag,
   BookOpen
 } from 'lucide-react';
-import { CodeResource, ResourceType, ProgrammingLanguage } from '../../shared/types/index';
+import { CodeResource, ResourceType, ProgrammingLanguage } from '@/shared/types/index';
 
 interface CodeLibraryProps {
   resources: CodeResource[];

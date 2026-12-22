@@ -16,7 +16,7 @@ import {
   Award,
   Users
 } from 'lucide-react';
-import { MarketplaceItem, MarketplaceCategory, UserProfile } from '../../shared/types/index';
+import { MarketplaceItem, MarketplaceCategory, UserProfile } from '@/shared/types/index';
 
 interface ResourceMarketplaceProps {
   items: MarketplaceItem[];

@@ -14,7 +14,7 @@ import {
   CheckCircle2,
   Tag
 } from 'lucide-react';
-import { ShowcaseItem, OpportunityItem } from '../../shared/types/index';
+import { ShowcaseItem, OpportunityItem } from '@/shared/types/index';
 
 interface ShowcaseOpportunitiesProps {
   initialTab?: 'showcase' | 'opportunities';

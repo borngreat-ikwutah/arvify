@@ -30,7 +30,7 @@ import {
   N8nWorkflow,
   AIAgent,
   KnowledgeDocument
-} from '../../shared/types/index';
+} from '@/shared/types/index';
 import { BookOpen } from 'lucide-react';
 import {
   resolveAiKeyStatus,
@@ -40,7 +40,7 @@ import {
   getModelDisplayName,
   getGuestLimitError,
   FriendlyAiError
-} from '../vault/aiKeyHelper';
+} from '@/features/vault/aiKeyHelper';
 
 interface DevMatrixAIAssistantProps {
   conversations: AiConversation[];

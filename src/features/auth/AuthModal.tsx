@@ -8,7 +8,7 @@ import {
   Cloud
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
-import { ArvifyMark } from '../../shared/brand/ArvifyLogo';
+import { ArvifyMark } from '@/shared/brand/ArvifyLogo';
 
 interface AuthModalProps {
   isOpen: boolean;

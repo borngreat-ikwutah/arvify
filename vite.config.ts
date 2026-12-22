@@ -20,9 +20,11 @@ export default defineConfig(() => {
       tailwindcss(),
     ],
     resolve: {
-      alias: {
-        '@': path.resolve(import.meta.dirname, 'src'),
-      },
+      // Regex aliases, longest prefix (@root/) first so '@' cannot shadow it.
+      alias: [
+        { find: /^@root\//, replacement: path.resolve(import.meta.dirname, '.') + '/' },
+        { find: /^@\//, replacement: path.resolve(import.meta.dirname, 'src') + '/' },
+      ],
       tsconfigPaths: true,
     },
     server: {

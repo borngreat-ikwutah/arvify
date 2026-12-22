@@ -40,8 +40,8 @@ import {
   Eye
 } from 'lucide-react';
 import JSZip from 'jszip';
-import { isDemoWorkspace, splitWorkspaces } from '../../shared/workItems';
-import { EXAMPLE_WORKSPACES } from '../../shared/data/examples';
+import { isDemoWorkspace, splitWorkspaces } from '@/shared/workItems';
+import { EXAMPLE_WORKSPACES } from '@/shared/data/examples';
 import {
   ProjectWorkspace,
   RepositoryFile,
@@ -60,7 +60,7 @@ import {
   WorkspaceVisibility,
   WorkspacePresence,
   WorkspaceActivityItem
-} from '../../shared/types/index';
+} from '@/shared/types/index';
 import {
   initializeRepositoryTree,
   commitChanges,
@@ -68,7 +68,7 @@ import {
   generateInitialsAvatar,
   scanContentForSecrets
 } from './versionControl';
-import { auth } from '../../shared/platform/firebase';
+import { auth } from '@/shared/platform/firebase';
 import {
   listMembers,
   updateMemberRole,
@@ -78,8 +78,8 @@ import {
   listInvites,
   revokeInvite,
   acceptInvite
-} from '../../shared/platform/firestoreData';
-import { parseAnyAutomationFile } from '../automation/platformAdapters';
+} from '@/shared/platform/firestoreData';
+import { parseAnyAutomationFile } from '@/features/automation/platformAdapters';
 import { FileExplorer } from './FileExplorer';
 import { FileViewer } from './FileViewer';
 import { CommitHistory } from './CommitHistory';

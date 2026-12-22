@@ -19,7 +19,7 @@ import {
   UserProfile,
   AiPrReview,
   WorkspaceCollabRole
-} from '../../shared/types/index';
+} from '@/shared/types/index';
 import {
   createPullRequest,
   mergePullRequest,

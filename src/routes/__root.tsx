@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router';
-import '../index.css';
+import '@/index.css';
 
 const DESCRIPTION =
   'Arvify — A collaborative engineering platform for AI automation teams to version-control workflows with semantic node-level diffs, manage role-based workspace access, enforce server-side secret scanning before publishing, ground AI agents with repository and team Knowledge Base runbooks, and store credentials in a zero-knowledge vault.';

@@ -22,7 +22,7 @@ import {
   AtSign,
   ArrowLeft
 } from 'lucide-react';
-import { ConnectConversation, ChatMessage, UserProfile, ProjectWorkspace } from '../../shared/types/index';
+import { ConnectConversation, ChatMessage, UserProfile, ProjectWorkspace } from '@/shared/types/index';
 
 interface DevMatrixConnectProps {
   currentUser: UserProfile | null;

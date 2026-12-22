@@ -69,17 +69,17 @@ import {
   WorkspaceVisibility,
   WorkspacePresence,
   AutomationTemplate
-} from '../../shared/types/index';
+} from '@/shared/types/index';
 import { generateWorkflowDocumentation } from './workflowDocGenerator';
-import { scanContentForSecrets, sanitizeContentSecrets } from '../repository/versionControl';
+import { scanContentForSecrets, sanitizeContentSecrets } from '@/features/repository/versionControl';
 import {
   exportWorkflowToPlatform,
   parseAnyAutomationFile,
   ExportTargetPlatform,
   ConversionExportResult
 } from './platformAdapters';
-import { isDemoWorkflow, isDemoWorkspace, splitWorkspaces, splitWorkflows, splitAgents } from '../../shared/workItems';
-import { EXAMPLE_WORKSPACES, EXAMPLE_WORKFLOWS, EXAMPLE_AGENTS } from '../../shared/data/examples';
+import { isDemoWorkflow, isDemoWorkspace, splitWorkspaces, splitWorkflows, splitAgents } from '@/shared/workItems';
+import { EXAMPLE_WORKSPACES, EXAMPLE_WORKFLOWS, EXAMPLE_AGENTS } from '@/shared/data/examples';
 import {
   AppActionDefinition,
   AppCategory,
@@ -96,9 +96,9 @@ import { exportArvifyWorkflowJson, exportWorkflowToN8nStub } from './workflowExp
 import { AppIcon, getAppAccentClasses } from './AppIcon';
 import { AppPickerModal } from './AppPickerModal';
 import { StepConfigPanel } from './StepConfigPanel';
-import { CREDIT_COSTS, estimateWorkflowRunCost } from '../credits/creditsConfig';
-import { getBalance, spendCredits } from '../credits/creditsService';
-import { InsufficientCreditsModal } from '../credits/InsufficientCreditsModal';
+import { CREDIT_COSTS, estimateWorkflowRunCost } from '@/features/credits/creditsConfig';
+import { getBalance, spendCredits } from '@/features/credits/creditsService';
+import { InsufficientCreditsModal } from '@/features/credits/InsufficientCreditsModal';
 
 
 interface AutomationStudioProps {

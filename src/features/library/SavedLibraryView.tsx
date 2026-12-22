@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Layers, Workflow, Bot } from 'lucide-react';
-import { AIAgent, N8nWorkflow, ProjectWorkspace, WorkspaceVisibility } from '../../shared/types/index';
-import { WorkflowLibrary } from '../automation/WorkflowLibrary';
-import { MyAIAgentsView } from '../agents/MyAIAgentsView';
-import { splitAgents, splitWorkflows } from '../../shared/workItems';
+import { AIAgent, N8nWorkflow, ProjectWorkspace, WorkspaceVisibility } from '@/shared/types/index';
+import { WorkflowLibrary } from '@/features/automation/WorkflowLibrary';
+import { MyAIAgentsView } from '@/features/agents/MyAIAgentsView';
+import { splitAgents, splitWorkflows } from '@/shared/workItems';
 
 interface SavedLibraryViewProps {
   initialTab?: 'workflows' | 'assistants';

@@ -9,7 +9,7 @@ import {
   Eye,
   Edit3
 } from 'lucide-react';
-import { RepositoryFile } from '../../shared/types/index';
+import { RepositoryFile } from '@/shared/types/index';
 
 interface FileViewerProps {
   file: RepositoryFile;

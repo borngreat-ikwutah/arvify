@@ -39,7 +39,7 @@ import {
   WorkspaceVisibility,
   WorkspacePresence,
   WorkspaceActivityItem
-} from '../types/index';
+} from '@/shared/types/index';
 
 function stripUndefinedDeep<T>(val: T): T {
   if (Array.isArray(val)) {

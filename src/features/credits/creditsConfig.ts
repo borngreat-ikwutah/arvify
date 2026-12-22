@@ -1,4 +1,4 @@
-import type { N8nWorkflow } from '../../shared/types/index';
+import type { N8nWorkflow } from '@/shared/types/index';
 
 /**
  * Editable credit pricing & daily refill configuration for Arvify.

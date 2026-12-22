@@ -11,7 +11,7 @@ import {
   CommitStats,
   N8nWorkflow,
   AIAgent
-} from '../../shared/types/index';
+} from '@/shared/types/index';
 
 /**
  * Fast deterministic content hash (SHA-1 simulation for web browser)

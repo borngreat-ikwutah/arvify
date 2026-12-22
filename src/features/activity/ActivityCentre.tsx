@@ -15,9 +15,9 @@ import {
   EyeOff,
   ArrowRight
 } from 'lucide-react';
-import { ActivityEvent } from '../../shared/types/index';
-import { splitActivityEvents } from '../../shared/workItems';
-import { EXAMPLE_ACTIVITY_EVENTS } from '../../shared/data/examples';
+import { ActivityEvent } from '@/shared/types/index';
+import { splitActivityEvents } from '@/shared/workItems';
+import { EXAMPLE_ACTIVITY_EVENTS } from '@/shared/data/examples';
 
 interface ActivityCentreProps {
   activityEvents: ActivityEvent[];

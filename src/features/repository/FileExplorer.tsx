@@ -10,7 +10,7 @@ import {
   Plus,
   Search
 } from 'lucide-react';
-import { RepositoryFile } from '../../shared/types/index';
+import { RepositoryFile } from '@/shared/types/index';
 
 interface FileExplorerProps {
   files: Record<string, RepositoryFile>;

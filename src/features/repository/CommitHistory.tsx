@@ -8,7 +8,7 @@ import {
   Clock,
   ArrowRight
 } from 'lucide-react';
-import { RepositoryCommit } from '../../shared/types/index';
+import { RepositoryCommit } from '@/shared/types/index';
 import { DiffViewer } from './DiffViewer';
 import { generateInitialsAvatar } from './versionControl';
 

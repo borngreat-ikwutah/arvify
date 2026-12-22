@@ -23,7 +23,7 @@ import {
   AIAgent,
   KnowledgeDocument,
   KnowledgeCitation
-} from '../../shared/types/index';
+} from '@/shared/types/index';
 import {
   resolveAiKeyStatus,
   formatFriendlyAiError,
@@ -32,7 +32,7 @@ import {
   getModelDisplayName,
   getGuestLimitError,
   FriendlyAiError
-} from '../vault/aiKeyHelper';
+} from '@/features/vault/aiKeyHelper';
 
 interface DevMatrixAICopilotProps {
   isOpen: boolean;

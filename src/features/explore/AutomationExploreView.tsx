@@ -21,8 +21,8 @@ import {
   N8nWorkflow,
   AIAgent,
   UserProfile
-} from '../../shared/types/index';
-import { splitWorkspaces, splitWorkflows, splitAgents } from '../../shared/workItems';
+} from '@/shared/types/index';
+import { splitWorkspaces, splitWorkflows, splitAgents } from '@/shared/workItems';
 
 const HIDE_MARKETPLACE_EXAMPLES_KEY = 'arvify_hide_example_marketplace';
 

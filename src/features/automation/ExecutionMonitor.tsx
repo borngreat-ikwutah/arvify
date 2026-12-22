@@ -17,9 +17,9 @@ import {
   EyeOff,
   RefreshCw
 } from 'lucide-react';
-import { ExecutionRun } from '../../shared/types/index';
-import { isDemoExecutionRun, splitExecutionRuns } from '../../shared/workItems';
-import { EXAMPLE_EXECUTION_RUNS } from '../../shared/data/examples';
+import { ExecutionRun } from '@/shared/types/index';
+import { isDemoExecutionRun, splitExecutionRuns } from '@/shared/workItems';
+import { EXAMPLE_EXECUTION_RUNS } from '@/shared/data/examples';
 
 interface ExecutionMonitorProps {
   executionRuns: ExecutionRun[];

@@ -13,10 +13,10 @@ import {
   Copy,
   Coins
 } from 'lucide-react';
-import { AIAgent, WorkflowNode } from '../../shared/types/index';
-import { estimateAiStepTokenCost, TOKEN_PRICING } from '../credits/creditsConfig';
-import { getBalance, spendCredits } from '../credits/creditsService';
-import { InsufficientCreditsModal } from '../credits/InsufficientCreditsModal';
+import { AIAgent, WorkflowNode } from '@/shared/types/index';
+import { estimateAiStepTokenCost, TOKEN_PRICING } from '@/features/credits/creditsConfig';
+import { getBalance, spendCredits } from '@/features/credits/creditsService';
+import { InsufficientCreditsModal } from '@/features/credits/InsufficientCreditsModal';
 import {
   AppActionDefinition,
   AppDefinition,

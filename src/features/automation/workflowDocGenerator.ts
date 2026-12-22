@@ -4,7 +4,7 @@
  * comprehensive 10-section technical specifications in Markdown.
  */
 
-import { N8nWorkflow, WorkflowNode, WorkflowDocSection, WorkflowDocumentation, AutomationPlatformType } from '../../shared/types/index';
+import { N8nWorkflow, WorkflowNode, WorkflowDocSection, WorkflowDocumentation, AutomationPlatformType } from '@/shared/types/index';
 
 /**
  * Known service signatures to recognize from node types and parameters

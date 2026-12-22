@@ -29,10 +29,10 @@ import {
   Coins,
   X
 } from 'lucide-react';
-import { AIAgent, N8nWorkflow, ProjectWorkspace, UserProfile } from '../types/index';
-import { ArvifyMark } from '../brand/ArvifyLogo';
-import { splitAgents, splitWorkflows, splitWorkspaces } from '../workItems';
-import { EXAMPLE_WORKSPACES } from '../data/examples';
+import { AIAgent, N8nWorkflow, ProjectWorkspace, UserProfile } from '@/shared/types/index';
+import { ArvifyMark } from '@/shared/brand/ArvifyLogo';
+import { splitAgents, splitWorkflows, splitWorkspaces } from '@/shared/workItems';
+import { EXAMPLE_WORKSPACES } from '@/shared/data/examples';
 
 interface SidebarProps {
   activeSection: string;

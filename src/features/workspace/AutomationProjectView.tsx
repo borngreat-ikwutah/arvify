@@ -34,7 +34,7 @@ import {
   VaultSecret,
   ActivityEvent,
   UserProfile
-} from '../../shared/types/index';
+} from '@/shared/types/index';
 
 interface AutomationProjectViewProps {
   workspaces: ProjectWorkspace[];

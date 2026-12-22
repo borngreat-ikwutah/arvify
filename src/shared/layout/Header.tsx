@@ -19,11 +19,11 @@ import {
   EyeOff,
   Coins
 } from 'lucide-react';
-import { ProjectWorkspace, ActivityEvent, UserProfile } from '../types/index';
-import { LOW_BALANCE_THRESHOLD } from '../../features/credits/creditsConfig';
-import { ArvifyLogo, ArvifyMark } from '../brand/ArvifyLogo';
-import { splitActivityEvents } from '../workItems';
-import { EXAMPLE_ACTIVITY_EVENTS } from '../data/examples';
+import { ProjectWorkspace, ActivityEvent, UserProfile } from '@/shared/types/index';
+import { LOW_BALANCE_THRESHOLD } from '@/features/credits/creditsConfig';
+import { ArvifyLogo, ArvifyMark } from '@/shared/brand/ArvifyLogo';
+import { splitActivityEvents } from '@/shared/workItems';
+import { EXAMPLE_ACTIVITY_EVENTS } from '@/shared/data/examples';
 
 interface HeaderProps {
   activeSectionTitle: string;

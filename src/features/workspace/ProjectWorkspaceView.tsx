@@ -13,7 +13,7 @@ import {
   Send,
   BookOpen
 } from 'lucide-react';
-import { ProjectWorkspace, WorkspaceMember, UserRole, ActivityEvent } from '../../shared/types/index';
+import { ProjectWorkspace, WorkspaceMember, UserRole, ActivityEvent } from '@/shared/types/index';
 
 interface ProjectWorkspaceViewProps {
   workspaces: ProjectWorkspace[];

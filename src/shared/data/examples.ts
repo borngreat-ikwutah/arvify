@@ -17,8 +17,8 @@ import {
   ShowcaseItem,
   OpportunityItem,
   AutomationTemplate
-} from '../types/index';
-import { generateInitialsAvatar } from '../../features/repository/versionControl';
+} from '@/shared/types/index';
+import { generateInitialsAvatar } from '@/features/repository/versionControl';
 
 export const EXAMPLE_GUEST_USER: UserProfile = {
   id: 'usr_dev_01',

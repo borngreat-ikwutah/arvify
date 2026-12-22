@@ -29,10 +29,10 @@ import {
   Lock
 } from 'lucide-react';
 import { Trash2, AlertCircle } from 'lucide-react';
-import { N8nWorkflow, ProjectWorkspace, ExecutionRun, WorkspaceVisibility } from '../../shared/types/index';
+import { N8nWorkflow, ProjectWorkspace, ExecutionRun, WorkspaceVisibility } from '@/shared/types/index';
 import { parseAnyAutomationFile } from './platformAdapters';
-import { splitWorkflows, isDemoWorkspace } from '../../shared/workItems';
-import { EXAMPLE_WORKFLOWS } from '../../shared/data/examples';
+import { splitWorkflows, isDemoWorkspace } from '@/shared/workItems';
+import { EXAMPLE_WORKFLOWS } from '@/shared/data/examples';
 import { exportArvifyWorkflowJson } from './workflowExport';
 
 interface WorkflowLibraryProps {

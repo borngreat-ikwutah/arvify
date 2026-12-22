@@ -25,7 +25,7 @@ import {
   CheckCircle,
   Award
 } from 'lucide-react';
-import { VideoCourse, DownloadableAsset, VideoLesson } from '../../shared/types/index';
+import { VideoCourse, DownloadableAsset, VideoLesson } from '@/shared/types/index';
 
 interface VideoLearningCentreProps {
   courses: VideoCourse[];

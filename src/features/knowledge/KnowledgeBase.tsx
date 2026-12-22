@@ -34,7 +34,7 @@ import {
   KnowledgeDocument,
   KnowledgeScope,
   ProjectWorkspace
-} from '../../shared/types/index';
+} from '@/shared/types/index';
 import {
   CATEGORY_LABELS,
   buildKnowledgeChunks,
@@ -47,7 +47,7 @@ import {
   HIDE_EXAMPLE_KNOWLEDGE_KEY,
   readStoredBoolean,
   writeStoredBoolean
-} from '../../shared/workItems';
+} from '@/shared/workItems';
 
 interface KnowledgeBaseProps {
   documents: KnowledgeDocument[];

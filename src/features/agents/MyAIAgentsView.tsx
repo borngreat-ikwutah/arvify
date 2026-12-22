@@ -19,10 +19,10 @@ import {
   Eye,
   EyeOff
 } from 'lucide-react';
-import { AIAgent } from '../../shared/types/index';
-import { generateInitialsAvatar } from '../repository/versionControl';
-import { splitAgents, isDemoAgent } from '../../shared/workItems';
-import { EXAMPLE_AGENTS } from '../../shared/data/examples';
+import { AIAgent } from '@/shared/types/index';
+import { generateInitialsAvatar } from '@/features/repository/versionControl';
+import { splitAgents, isDemoAgent } from '@/shared/workItems';
+import { EXAMPLE_AGENTS } from '@/shared/data/examples';
 
 interface MyAIAgentsViewProps {
   agents: AIAgent[];

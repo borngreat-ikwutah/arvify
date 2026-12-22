@@ -21,9 +21,9 @@ import {
   AIAgent,
   ExecutionRun,
   ActivityEvent
-} from '../types/index';
-import { splitWorkflows, splitAgents, isDemoWorkspace } from '../workItems';
-import { EXAMPLE_WORKFLOWS } from '../data/examples';
+} from '@/shared/types/index';
+import { splitWorkflows, splitAgents, isDemoWorkspace } from '@/shared/workItems';
+import { EXAMPLE_WORKFLOWS } from '@/shared/data/examples';
 
 interface RightContextPanelProps {
   isOpen: boolean;

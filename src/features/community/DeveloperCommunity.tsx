@@ -9,7 +9,7 @@ import {
   Sparkles,
   Users
 } from 'lucide-react';
-import { CommunityDiscussion, CommunityGroup, CommunityComment, UserProfile } from '../../shared/types/index';
+import { CommunityDiscussion, CommunityGroup, CommunityComment, UserProfile } from '@/shared/types/index';
 
 interface DeveloperCommunityProps {
   discussions: CommunityDiscussion[];

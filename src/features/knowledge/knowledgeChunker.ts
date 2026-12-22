@@ -7,8 +7,8 @@ import {
   KnowledgeChunk,
   KnowledgeDocument,
   KnowledgeScope
-} from '../../shared/types/index';
-import { scanContentForSecrets } from '../repository/versionControl';
+} from '@/shared/types/index';
+import { scanContentForSecrets } from '@/features/repository/versionControl';
 
 export const CATEGORY_LABELS: Record<KnowledgeCategory, string> = {
   security: 'Security & Secrets',

@@ -4,8 +4,8 @@
  * n8n JSON, Make Blueprint JSON, Zapier JSON, and Dify YAML DSL.
  */
 import * as yaml from 'js-yaml';
-import { AutomationPlatformType, N8nWorkflow, WorkflowNode, WorkflowConnection } from '../../shared/types/index';
-import { sanitizeContentSecrets } from '../repository/versionControl';
+import { AutomationPlatformType, N8nWorkflow, WorkflowNode, WorkflowConnection } from '@/shared/types/index';
+import { sanitizeContentSecrets } from '@/features/repository/versionControl';
 
 export type ExportTargetPlatform = 'n8n' | 'make' | 'zapier' | 'dify';
 

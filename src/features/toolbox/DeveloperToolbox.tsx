@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   Code2
 } from 'lucide-react';
-import { ApiEndpoint, WebhookEndpoint, WebhookPayload, VaultSecret, HttpMethod } from '../../shared/types/index';
+import { ApiEndpoint, WebhookEndpoint, WebhookPayload, VaultSecret, HttpMethod } from '@/shared/types/index';
 
 interface DeveloperToolboxProps {
   endpoints: ApiEndpoint[];

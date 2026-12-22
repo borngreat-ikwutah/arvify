@@ -10,7 +10,7 @@
  * by `connectionId`, and any secret-looking config keys are recursively redacted.
  */
 
-import { N8nWorkflow, WorkflowNode } from '../../shared/types/index';
+import { N8nWorkflow, WorkflowNode } from '@/shared/types/index';
 import { getAppById, inferAppIdFromLegacyType } from './appCatalog';
 
 export interface ArvifyExportStep {

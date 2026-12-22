@@ -20,7 +20,7 @@ import {
   Star,
   Users
 } from 'lucide-react';
-import { ArcadeChallenge, ArcadeGameType, PlayerStats, LeaderboardEntry } from '../../shared/types/index';
+import { ArcadeChallenge, ArcadeGameType, PlayerStats, LeaderboardEntry } from '@/shared/types/index';
 
 interface DevMatrixArcadeProps {
   currentUserName?: string;

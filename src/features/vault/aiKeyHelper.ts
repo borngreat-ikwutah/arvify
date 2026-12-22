@@ -1,4 +1,4 @@
-import { VaultSecret } from '../../shared/types/index';
+import { VaultSecret } from '@/shared/types/index';
 
 export type AiKeySource = 'vault' | 'custom' | 'server' | 'none';
 

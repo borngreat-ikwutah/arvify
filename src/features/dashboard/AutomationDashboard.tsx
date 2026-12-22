@@ -34,7 +34,7 @@ import {
   UserProfile,
   WebhookEndpoint,
   AutomationTemplate
-} from '../../shared/types/index';
+} from '@/shared/types/index';
 import {
   EXAMPLE_AUTOMATION_TEMPLATES,
   EXAMPLE_WORKSPACES,
@@ -42,7 +42,7 @@ import {
   EXAMPLE_AGENTS,
   EXAMPLE_EXECUTION_RUNS,
   EXAMPLE_ACTIVITY_EVENTS
-} from '../../shared/data/examples';
+} from '@/shared/data/examples';
 import {
   isDemoWorkspace,
   splitWorkflows,
@@ -51,7 +51,7 @@ import {
   splitExecutionRuns,
   splitActivityEvents,
   splitTemplates
-} from '../../shared/workItems';
+} from '@/shared/workItems';
 
 interface AutomationDashboardProps {
   activeWorkspace?: ProjectWorkspace;
