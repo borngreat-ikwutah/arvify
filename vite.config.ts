@@ -1,0 +1,37 @@
+import tailwindcss from '@tailwindcss/vite';
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import { nitro } from 'nitro/vite';
+import react from '@vitejs/plugin-react';
+import path from 'path';
+import { defineConfig } from 'vite';
+
+export default defineConfig(() => {
+  return {
+    // tanstackStart() must come before the React plugin; nitro() emits the
+    // Node production server at .output/server/index.mjs.
+    // traceDeps keeps firebase-admin/@google/genai out of the Nitro bundle:
+    // @google-cloud/firestore (CJS) breaks when bundled as ESM (__dirname).
+    plugins: [
+      tanstackStart(),
+      nitro({
+        traceDeps: ['firebase-admin', '@google-cloud/firestore', '@google/genai'],
+      }),
+      react(),
+      tailwindcss(),
+    ],
+    resolve: {
+      alias: {
+        '@': path.resolve(import.meta.dirname, 'src'),
+      },
+      tsconfigPaths: true,
+    },
+    server: {
+      port: 3000,
+      // HMR is disabled in AI Studio via DISABLE_HMR env var.
+      // Do not modify—file watching is disabled to prevent flickering during agent edits.
+      hmr: process.env.DISABLE_HMR !== 'true',
+      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
+      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+  };
+});

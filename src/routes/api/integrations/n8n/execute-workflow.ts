@@ -1,0 +1,74 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { isBlockedUrl, jsonResponse } from '@/server/http.server';
+
+export const Route = createFileRoute('/api/integrations/n8n/execute-workflow')({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const body: Record<string, unknown> = await request.json().catch(() => ({}));
+        const instanceUrl = typeof body.instanceUrl === 'string' ? body.instanceUrl : undefined;
+        const apiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
+        const workflowId = body.workflowId;
+
+        if (!instanceUrl || !apiKey || !workflowId) {
+          return jsonResponse(
+            { ok: false, error: 'instanceUrl, apiKey, and workflowId are required.' },
+            400,
+          );
+        }
+        const check = isBlockedUrl(instanceUrl);
+        if (check.blocked) return jsonResponse({ ok: false, error: check.reason }, 400);
+
+        const cleanUrl = instanceUrl.replace(/\/+$/, '');
+        const startTime = performance.now();
+        try {
+          const response = await fetch(`${cleanUrl}/api/v1/workflows/${String(workflowId)}/run`, {
+            method: 'POST',
+            headers: {
+              'X-N8N-API-KEY': apiKey,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify(body.payload ?? {}),
+            signal: AbortSignal.timeout(20_000),
+          });
+          const latencyMs = Math.round(performance.now() - startTime);
+
+          if (response.ok) {
+            const result = (await response.json().catch(() => ({}))) as {
+              data?: Record<string, unknown>;
+            };
+            return jsonResponse({
+              ok: true,
+              status: 'success',
+              executionId: result.data?.id || `exec_${Date.now()}`,
+              latencyMs,
+              data: result.data || result,
+            });
+          }
+
+          const errText = await response.text();
+          return jsonResponse(
+            {
+              ok: false,
+              status: 'error',
+              latencyMs,
+              error: `n8n execution returned HTTP ${response.status}: ${errText || response.statusText}`,
+            },
+            response.status,
+          );
+        } catch (err) {
+          return jsonResponse(
+            {
+              ok: false,
+              status: 'error',
+              latencyMs: Math.round(performance.now() - startTime),
+              error: `Failed to trigger n8n execution: ${err instanceof Error ? err.message : 'Host unreachable'}`,
+            },
+            502,
+          );
+        }
+      },
+    },
+  },
+});

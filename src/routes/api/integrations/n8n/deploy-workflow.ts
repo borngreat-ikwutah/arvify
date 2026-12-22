@@ -1,0 +1,128 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { isBlockedUrl, jsonResponse } from '@/server/http.server';
+
+type WorkflowNode = {
+  id?: string;
+  name?: string;
+  type?: string;
+  parameters?: Record<string, unknown>;
+};
+
+const NODE_TYPE_MAP: Record<string, string> = {
+  webhook: 'n8n-nodes-base.webhook',
+  ai_agent: 'n8n-nodes-base.httpRequest',
+  condition: 'n8n-nodes-base.if',
+};
+
+export const Route = createFileRoute('/api/integrations/n8n/deploy-workflow')({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const body: Record<string, unknown> = await request.json().catch(() => ({}));
+        const instanceUrl = typeof body.instanceUrl === 'string' ? body.instanceUrl : undefined;
+        const apiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
+        const workflow = body.workflow as
+          | { name?: string; nodes?: WorkflowNode[]; connections?: unknown }
+          | undefined;
+
+        if (!instanceUrl || !apiKey || !workflow) {
+          return jsonResponse(
+            { ok: false, error: 'instanceUrl, apiKey, and workflow are required.' },
+            400,
+          );
+        }
+        const check = isBlockedUrl(instanceUrl);
+        if (check.blocked) return jsonResponse({ ok: false, error: check.reason }, 400);
+
+        const cleanUrl = instanceUrl.replace(/\/+$/, '');
+        const startTime = performance.now();
+        try {
+          const n8nNodes = (workflow.nodes || []).map((node, idx) => ({
+            id: node.id || `node_${idx}`,
+            name: node.name || `Node ${idx + 1}`,
+            type: NODE_TYPE_MAP[node.type || ''] || 'n8n-nodes-base.set',
+            typeVersion: 1,
+            position: [250 + idx * 260, 300],
+            parameters: node.parameters || {},
+          }));
+
+          const n8nPayload = {
+            name: workflow.name || 'Arvify Automated Workflow',
+            nodes: n8nNodes,
+            connections: workflow.connections || {},
+            settings: { executionOrder: 'v1' },
+          };
+
+          const isUpdate = Boolean(body.n8nWorkflowId);
+          const targetUrl = isUpdate
+            ? `${cleanUrl}/api/v1/workflows/${String(body.n8nWorkflowId)}`
+            : `${cleanUrl}/api/v1/workflows`;
+
+          const response = await fetch(targetUrl, {
+            method: isUpdate ? 'PATCH' : 'POST',
+            headers: {
+              'X-N8N-API-KEY': apiKey,
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify(n8nPayload),
+            signal: AbortSignal.timeout(20_000),
+          });
+          const latencyMs = Math.round(performance.now() - startTime);
+
+          if (response.ok) {
+            const result = (await response.json().catch(() => ({}))) as {
+              id?: string;
+              data?: { id?: string };
+            };
+            const createdId = result.id || result.data?.id || body.n8nWorkflowId;
+
+            if (body.activate && createdId) {
+              try {
+                await fetch(`${cleanUrl}/api/v1/workflows/${String(createdId)}/activate`, {
+                  method: 'POST',
+                  headers: { 'X-N8N-API-KEY': apiKey },
+                });
+              } catch {
+                // Activation failure is non-fatal to deployment.
+              }
+            }
+
+            return jsonResponse({
+              ok: true,
+              status: 'success',
+              n8nWorkflowId: createdId,
+              instanceUrl: cleanUrl,
+              workflowUrl: `${cleanUrl}/workflow/${String(createdId)}`,
+              latencyMs,
+              message: isUpdate
+                ? `Updated workflow "${workflow.name}" in n8n`
+                : `Created workflow "${workflow.name}" in n8n`,
+            });
+          }
+
+          const errText = await response.text();
+          return jsonResponse(
+            {
+              ok: false,
+              status: 'error',
+              latencyMs,
+              error: `n8n returned HTTP ${response.status}: ${errText || response.statusText}`,
+            },
+            response.status,
+          );
+        } catch (err) {
+          return jsonResponse(
+            {
+              ok: false,
+              status: 'error',
+              latencyMs: Math.round(performance.now() - startTime),
+              error: `Failed to deploy to n8n: ${err instanceof Error ? err.message : 'Host unreachable'}`,
+            },
+            502,
+          );
+        }
+      },
+    },
+  },
+});

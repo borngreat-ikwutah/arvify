@@ -1,0 +1,77 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { isBlockedUrl, jsonResponse } from '@/server/http.server';
+
+export const Route = createFileRoute('/api/integrations/dify/test-connection')({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const body: Record<string, unknown> = await request.json().catch(() => ({}));
+        const instanceUrl = typeof body.instanceUrl === 'string' ? body.instanceUrl : undefined;
+        const apiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
+
+        if (!instanceUrl || !apiKey) {
+          return jsonResponse(
+            { ok: false, error: 'instanceUrl and apiKey (Console or Service token) are required.' },
+            400,
+          );
+        }
+        const check = isBlockedUrl(instanceUrl);
+        if (check.blocked) return jsonResponse({ ok: false, error: check.reason }, 400);
+
+        const cleanUrl = instanceUrl.replace(/\/+$/, '').replace(/\/v1$/, '');
+        const isServiceKey = body.mode === 'service' || apiKey.trim().startsWith('app-');
+        const startTime = performance.now();
+        try {
+          const endpoint = isServiceKey
+            ? `${cleanUrl}/v1/parameters`
+            : `${cleanUrl}/console/api/apps?page=1&limit=5`;
+
+          const response = await fetch(endpoint, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${apiKey.trim()}`, Accept: 'application/json' },
+            signal: AbortSignal.timeout(12_000),
+          });
+          const latencyMs = Math.round(performance.now() - startTime);
+
+          if (response.ok) {
+            const data = (await response.json().catch(() => ({}))) as { data?: unknown[] };
+            const appCount = isServiceKey ? 1 : Array.isArray(data.data) ? data.data.length : 0;
+            return jsonResponse({
+              ok: true,
+              status: 'connected',
+              mode: isServiceKey ? 'service' : 'console',
+              latencyMs,
+              appCount,
+              message: isServiceKey
+                ? `Dify App Service API verified (${latencyMs}ms). Ready for workflow execution.`
+                : `Dify Console API verified (${latencyMs}ms, ${appCount} app(s) discovered).`,
+            });
+          }
+
+          if (response.status === 401 || response.status === 403) {
+            return jsonResponse(
+              { ok: false, error: 'Dify authentication failed: Invalid Bearer token or insufficient permissions.' },
+              401,
+            );
+          }
+          return jsonResponse(
+            { ok: false, error: `Dify returned HTTP ${response.status}: ${response.statusText}` },
+            response.status,
+          );
+        } catch (err) {
+          if (err instanceof Error && err.name === 'TimeoutError') {
+            return jsonResponse({ ok: false, error: 'Dify connection timed out after 12s.' }, 504);
+          }
+          return jsonResponse(
+            {
+              ok: false,
+              latencyMs: Math.round(performance.now() - startTime),
+              error: `Could not reach Dify instance: ${err instanceof Error ? err.message : 'Network error'}`,
+            },
+            502,
+          );
+        }
+      },
+    },
+  },
+});

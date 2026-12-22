@@ -1,0 +1,78 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { isBlockedUrl, jsonResponse } from '@/server/http.server';
+
+export const Route = createFileRoute('/api/integrations/dify/run-workflow')({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const body: Record<string, unknown> = await request.json().catch(() => ({}));
+        const instanceUrl = typeof body.instanceUrl === 'string' ? body.instanceUrl : undefined;
+        const apiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
+
+        if (!instanceUrl || !apiKey) {
+          return jsonResponse(
+            { ok: false, error: 'instanceUrl and Dify App Service API key are required.' },
+            400,
+          );
+        }
+        const check = isBlockedUrl(instanceUrl);
+        if (check.blocked) return jsonResponse({ ok: false, error: check.reason }, 400);
+
+        const cleanUrl = instanceUrl.replace(/\/+$/, '').replace(/\/v1$/, '');
+        const startTime = performance.now();
+        try {
+          const response = await fetch(`${cleanUrl}/v1/workflows/run`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${apiKey.trim()}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              inputs: body.inputs || {},
+              response_mode: 'blocking',
+              user: typeof body.user === 'string' ? body.user : 'devmatrix-runner',
+            }),
+            signal: AbortSignal.timeout(30_000),
+          });
+          const latencyMs = Math.round(performance.now() - startTime);
+
+          if (response.ok) {
+            const data = (await response.json().catch(() => ({}))) as {
+              workflow_run_id?: string;
+              task_id?: string;
+              data?: unknown;
+            };
+            return jsonResponse({
+              ok: true,
+              status: 'success',
+              executionId: data.workflow_run_id || data.task_id || `dify_${Date.now()}`,
+              latencyMs,
+              data: data.data || data,
+            });
+          }
+
+          const errText = await response.text();
+          return jsonResponse(
+            {
+              ok: false,
+              status: 'error',
+              latencyMs,
+              error: `Dify workflow run HTTP ${response.status}: ${errText || response.statusText}`,
+            },
+            response.status,
+          );
+        } catch (err) {
+          return jsonResponse(
+            {
+              ok: false,
+              status: 'error',
+              latencyMs: Math.round(performance.now() - startTime),
+              error: `Failed to execute Dify workflow: ${err instanceof Error ? err.message : 'Host unreachable'}`,
+            },
+            502,
+          );
+        }
+      },
+    },
+  },
+});

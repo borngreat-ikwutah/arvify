@@ -1,0 +1,80 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { isBlockedUrl, jsonResponse } from '@/server/http.server';
+
+type DifyApp = { id: string; name?: string; mode?: string; description?: string };
+
+export const Route = createFileRoute('/api/integrations/dify/fetch-apps')({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const body: Record<string, unknown> = await request.json().catch(() => ({}));
+        const instanceUrl = typeof body.instanceUrl === 'string' ? body.instanceUrl : undefined;
+        const apiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
+
+        if (!instanceUrl || !apiKey) {
+          return jsonResponse(
+            { ok: false, error: 'instanceUrl and Dify Console token are required.' },
+            400,
+          );
+        }
+        const check = isBlockedUrl(instanceUrl);
+        if (check.blocked) return jsonResponse({ ok: false, error: check.reason }, 400);
+
+        const cleanUrl = instanceUrl.replace(/\/+$/, '').replace(/\/console\/api$/, '');
+        const authHeaders = {
+          Authorization: `Bearer ${apiKey.trim()}`,
+          Accept: 'application/json',
+        };
+
+        try {
+          const listRes = await fetch(`${cleanUrl}/console/api/apps?page=1&limit=20`, {
+            method: 'GET',
+            headers: authHeaders,
+            signal: AbortSignal.timeout(15_000),
+          });
+          if (!listRes.ok) {
+            return jsonResponse(
+              { ok: false, error: `Dify Console API returned HTTP ${listRes.status}` },
+              listRes.status,
+            );
+          }
+
+          const listData = (await listRes.json().catch(() => ({}))) as { data?: DifyApp[] };
+          const rawApps = Array.isArray(listData.data) ? listData.data.slice(0, 10) : [];
+
+          const enrichedApps = await Promise.all(
+            rawApps.map(async (appItem) => {
+              let dslYaml = '';
+              try {
+                const exportRes = await fetch(`${cleanUrl}/console/api/apps/${appItem.id}/export`, {
+                  method: 'GET',
+                  headers: authHeaders,
+                });
+                if (exportRes.ok) {
+                  const exported = (await exportRes.json().catch(() => ({}))) as { data?: string };
+                  dslYaml = exported.data || '';
+                }
+              } catch {
+                // Non-blocking export fallback.
+              }
+              return {
+                id: appItem.id,
+                name: appItem.name || 'Untitled Dify App',
+                mode: appItem.mode || 'workflow',
+                description: appItem.description || '',
+                dslYaml,
+              };
+            }),
+          );
+
+          return jsonResponse({ ok: true, apps: enrichedApps });
+        } catch (err) {
+          return jsonResponse(
+            { ok: false, error: err instanceof Error ? err.message : 'Failed to fetch Dify apps' },
+            502,
+          );
+        }
+      },
+    },
+  },
+});
