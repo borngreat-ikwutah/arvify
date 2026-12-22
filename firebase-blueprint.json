@@ -1,0 +1,407 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with display metadata and developer reputation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique Firebase Auth UID" },
+        "name": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "avatar": { "type": "string" },
+        "role": { "type": "string", "maxLength": 128 },
+        "reputation": { "type": "number" },
+        "bio": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "email", "name"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "AI automation project repository bounding workflows, agents, documentation, and configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "maxLength": 128 },
+        "slug": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 500 },
+        "environment": { "type": "string", "enum": ["development", "staging", "production"] },
+        "isPublic": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["private", "unlisted", "public"] },
+        "license": { "type": "string", "maxLength": 64 },
+        "readme": { "type": "string" },
+        "workflowIds": { "type": "array", "items": { "type": "string" } },
+        "agentIds": { "type": "array", "items": { "type": "string" } },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "ownerId", "environment"]
+    },
+    "CodeResource": {
+      "title": "CodeResource",
+      "description": "Persistent code snippet, script, or JSON payload file",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "workspaceId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "title": { "type": "string", "maxLength": 255 },
+        "description": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["snippet", "script", "payload", "workflow", "documentation"] },
+        "language": { "type": "string", "maxLength": 32 },
+        "content": { "type": "string", "maxLength": 50000 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "title", "content", "type", "language"]
+    },
+    "AutomationWorkflow": {
+      "title": "AutomationWorkflow",
+      "description": "Workflow graph configuration and node topology records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "workspaceId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 500 },
+        "active": { "type": "boolean" },
+        "triggerType": { "type": "string", "maxLength": 32 },
+        "visibility": { "type": "string", "enum": ["private", "unlisted", "public"] },
+        "isPublic": { "type": "boolean" },
+        "clonedFromId": { "type": "string", "maxLength": 128 },
+        "clonedFromName": { "type": "string", "maxLength": 128 },
+        "sourcePlatform": { "type": "string", "enum": ["arvify", "n8n", "make", "zapier", "dify"] },
+        "executionsCount": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "name"]
+    },
+    "VaultMetadata": {
+      "title": "VaultMetadata",
+      "description": "Zero-knowledge validation canary and derivation metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "canaryCiphertext": { "type": "string" },
+        "canaryIv": { "type": "string" },
+        "canaryAuthTag": { "type": "string" },
+        "salt": { "type": "string" },
+        "iterations": { "type": "number" },
+        "algorithm": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "canaryCiphertext", "canaryIv", "canaryAuthTag", "salt", "iterations"]
+    },
+    "VaultSecret": {
+      "title": "VaultSecret",
+      "description": "Zero-knowledge AES-256-GCM encrypted ciphertext credentials",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "workspaceId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string" },
+        "environment": { "type": "string" },
+        "ciphertext": { "type": "string", "description": "AES-GCM encrypted ciphertext base64" },
+        "iv": { "type": "string" },
+        "authTag": { "type": "string" },
+        "salt": { "type": "string" },
+        "description": { "type": "string", "maxLength": 500 },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "version": { "type": "number" },
+        "lastRotatedAt": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "name", "ciphertext", "iv", "authTag", "salt"]
+    },
+    "VaultAuditLog": {
+      "title": "VaultAuditLog",
+      "description": "Security audit events without recording secret values or keys",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "secretId": { "type": "string" },
+        "secretName": { "type": "string" },
+        "action": { "type": "string" },
+        "actor": { "type": "string" },
+        "deviceInfo": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "action", "timestamp"]
+    },
+    "AIAgent": {
+      "title": "AIAgent",
+      "description": "Configured autonomous AI agent with system instructions, tools, and evaluation state",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "workspaceId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string", "maxLength": 128 },
+        "tagline": { "type": "string", "maxLength": 255 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "model": { "type": "string", "maxLength": 64 },
+        "temperature": { "type": "number" },
+        "systemPrompt": { "type": "string", "maxLength": 10000 },
+        "status": { "type": "string", "enum": ["configured", "tested", "deployed", "active", "draft", "paused"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "name", "model"]
+    },
+    "RepositoryBlob": {
+      "title": "RepositoryBlob",
+      "description": "Content-addressable file snapshot stored in repository subcollection",
+      "type": "object",
+      "properties": {
+        "sha": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string" },
+        "content": { "type": "string" },
+        "sizeBytes": { "type": "number" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["sha", "ownerId", "content"]
+    },
+    "RepositoryCommit": {
+      "title": "RepositoryCommit",
+      "description": "Version control commit pointer referencing fileIndex SHAs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "parentCommitId": { "type": "string" },
+        "branch": { "type": "string" },
+        "message": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "branch", "message", "timestamp"]
+    },
+    "RepositoryBranch": {
+      "title": "RepositoryBranch",
+      "description": "Mutable branch pointer tracking HEAD commit SHA",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string" },
+        "headCommitId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "isDefault": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["name", "ownerId", "headCommitId"]
+    },
+    "PullRequest": {
+      "title": "PullRequest",
+      "description": "Branch merge proposal with diff summary and structured AI review",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "number": { "type": "number" },
+        "title": { "type": "string", "maxLength": 255 },
+        "description": { "type": "string", "maxLength": 5000 },
+        "sourceBranch": { "type": "string" },
+        "targetBranch": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "merged", "closed"] },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "title", "sourceBranch", "targetBranch", "status"]
+    },
+    "KnowledgeDocument": {
+      "title": "KnowledgeDocument",
+      "description": "Persisted runbook or engineering reference chunked for Gemini RAG grounding",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string" },
+        "title": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "markdownContent": { "type": "string", "maxLength": 120000 },
+        "category": { "type": "string", "enum": ["security", "automations", "apis", "architecture", "runbooks"] },
+        "scope": { "type": "string", "enum": ["global", "repository"] },
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "workspaceName": { "type": "string", "maxLength": 128 },
+        "isPublic": { "type": "boolean" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "chunks": { "type": "array", "items": { "type": "object" } },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerId", "title", "summary", "markdownContent", "category", "scope", "isPublic", "chunks", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Collaborator membership and role assignment for a workspace repository",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["owner", "maintainer", "write", "read"] },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "addedAt": { "type": "string", "maxLength": 64 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 255 }
+      },
+      "required": ["uid", "role", "addedBy", "addedAt", "displayName", "email"]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Email invitation for workspace collaboration",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 255 },
+        "role": { "type": "string", "enum": ["maintainer", "write", "read"] },
+        "invitedBy": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "expiresAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["email", "role", "invitedBy", "status", "createdAt", "expiresAt"]
+    },
+    "WorkspacePresence": {
+      "title": "WorkspacePresence",
+      "description": "Real-time collaborator presence indicator inside a project or workflow",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "avatar": { "type": "string", "maxLength": 500 },
+        "workflowId": { "type": "string", "maxLength": 128 },
+        "workflowName": { "type": "string", "maxLength": 128 },
+        "mode": { "type": "string", "enum": ["viewing", "editing"] },
+        "lastActiveAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "displayName", "mode", "lastActiveAt"]
+    },
+    "WorkspaceActivityItem": {
+      "title": "WorkspaceActivityItem",
+      "description": "Project collaboration activity feed event",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 128 },
+        "actorAvatar": { "type": "string", "maxLength": 500 },
+        "action": { "type": "string", "maxLength": 64 },
+        "targetName": { "type": "string", "maxLength": 200 },
+        "details": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "workspaceId", "actorId", "actorName", "action", "targetName", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile with display info and reputation score"
+    },
+    "/users/{userId}/vault_metadata/{metaId}": {
+      "schema": { "$ref": "#/entities/VaultMetadata" },
+      "description": "User isolated zero-knowledge vault validation canary and derivation metadata"
+    },
+    "/users/{userId}/vault_secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/VaultSecret" },
+      "description": "User isolated zero-knowledge encrypted vault secrets"
+    },
+    "/users/{userId}/vault_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/VaultAuditLog" },
+      "description": "User isolated security audit logs without secrets"
+    },
+    "/users/{userId}/connected_platforms/{platformId}": {
+      "schema": { "type": "object" },
+      "description": "User isolated n8n, Dify, Make, and Zapier integration configs"
+    },
+    "/users/{userId}/workflow_docs/{docId}": {
+      "schema": { "type": "object" },
+      "description": "User isolated generated workflow documentation"
+    },
+    "/users/{userId}/ai_agents/{agentId}": {
+      "schema": { "$ref": "#/entities/AIAgent" },
+      "description": "User isolated autonomous AI agent configurations"
+    },
+    "/users/{userId}/ai_conversations/{convId}": {
+      "schema": { "type": "object" },
+      "description": "User isolated multi-turn AI assistant conversations"
+    },
+    "/users/{userId}/execution_runs/{runId}": {
+      "schema": { "type": "object" },
+      "description": "User isolated workflow and agent execution run traces"
+    },
+    "/users/{userId}/knowledge_docs/{docId}": {
+      "schema": { "$ref": "#/entities/KnowledgeDocument" },
+      "description": "User isolated Global Team Library and personal repository runbooks"
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "User project workspaces"
+    },
+    "/workspaces/{workspaceId}/blobs/{blobId}": {
+      "schema": { "$ref": "#/entities/RepositoryBlob" },
+      "description": "Content-addressable file blobs for a repository"
+    },
+    "/workspaces/{workspaceId}/commits/{commitId}": {
+      "schema": { "$ref": "#/entities/RepositoryCommit" },
+      "description": "Repository commit history referencing fileIndex SHAs"
+    },
+    "/workspaces/{workspaceId}/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/RepositoryBranch" },
+      "description": "Repository branch head pointers"
+    },
+    "/workspaces/{workspaceId}/pull_requests/{prId}": {
+      "schema": { "$ref": "#/entities/PullRequest" },
+      "description": "Repository pull requests and AI review verdicts"
+    },
+    "/workspaces/{workspaceId}/knowledge_docs/{docId}": {
+      "schema": { "$ref": "#/entities/KnowledgeDocument" },
+      "description": "Shared repository-linked Knowledge Base runbooks and API specs"
+    },
+    "/workspaces/{workspaceId}/members/{uid}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Workspace collaborators and assigned roles"
+    },
+    "/workspaces/{workspaceId}/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Workspace collaboration invitations by email"
+    },
+    "/workspaces/{workspaceId}/presence/{uid}": {
+      "schema": { "$ref": "#/entities/WorkspacePresence" },
+      "description": "Real-time collaborator presence in workspace and studio"
+    },
+    "/workspaces/{workspaceId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/WorkspaceActivityItem" },
+      "description": "Project collaboration activity feed events"
+    },
+    "/workspaces/{workspaceId}/workflows/{workflowId}": {
+      "schema": { "$ref": "#/entities/AutomationWorkflow" },
+      "description": "Shared workspace workflows synced in real time across collaborators"
+    },
+    "/workspaces/{workspaceId}/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/AIAgent" },
+      "description": "Shared workspace AI assistants synced in real time across collaborators"
+    },
+    "/code_resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/CodeResource" },
+      "description": "User saved code snippets, scripts, and JSON payloads"
+    },
+    "/workflows/{workflowId}": {
+      "schema": { "$ref": "#/entities/AutomationWorkflow" },
+      "description": "User automation studio workflows"
+    },
+    "/templates/{templateId}": {
+      "schema": { "type": "object" },
+      "description": "Sanitized reusable automation templates"
+    }
+  }
+}

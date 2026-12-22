@@ -1,0 +1,482 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128;
+    }
+
+    // 1. User Profiles
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && resource.data.id == request.auth.uid;
+      allow create: if isOwner(userId)
+                    && incoming().id == userId
+                    && incoming().name is string
+                    && incoming().name.size() <= 128;
+      allow update: if isOwner(userId)
+                    && incoming().id == existing().id
+                    && incoming().name is string
+                    && incoming().name.size() <= 128;
+      allow delete: if false;
+
+      // Isolated Zero-Knowledge Vault Subcollections
+      match /vault_metadata/{metaId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /vault_secrets/{secretId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /vault_audit_logs/{logId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // User Isolated Connected Platforms (n8n, Make, Zapier)
+      match /connected_platforms/{platformId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // User Isolated Workflow Documentation
+      match /workflow_docs/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // User Isolated Autonomous AI Agents
+      match /ai_agents/{agentId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // User Isolated AI Multi-turn Conversations
+      match /ai_conversations/{convId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // User Isolated Execution Runs Telemetry
+      match /execution_runs/{runId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // User Isolated Knowledge Base Articles & Chunks
+      match /knowledge_docs/{docId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+                      && isValidKnowledgeDocId(docId)
+                      && isValidKnowledgeDoc(incoming())
+                      && incoming().id == docId;
+        allow update: if isOwner(userId)
+                      && isValidKnowledgeDocId(docId)
+                      && isValidKnowledgeDoc(incoming())
+                      && incoming().id == existing().id
+                      && incoming().ownerId == existing().ownerId
+                      && incoming().createdAt == existing().createdAt;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    function isValidKnowledgeDocId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidKnowledgeDoc(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'summary', 'markdownContent', 'category', 'scope', 'isPublic', 'chunks', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.summary is string && data.summary.size() <= 600
+        && data.markdownContent is string && data.markdownContent.size() > 0 && data.markdownContent.size() <= 120000
+        && data.category in ['security', 'automations', 'apis', 'architecture', 'runbooks']
+        && data.scope in ['global', 'repository']
+        && data.isPublic is bool
+        && data.chunks is list && data.chunks.size() <= 45
+        && (!('tags' in data) || (data.tags is list && data.tags.size() <= 15))
+        && (!('workspaceId' in data) || (data.workspaceId is string && data.workspaceId.size() <= 128))
+        && (!('workspaceName' in data) || (data.workspaceName is string && data.workspaceName.size() <= 128))
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isOwnerOrImplicit(wsId) {
+      return isSignedIn() && get(/databases/$(database)/documents/workspaces/$(wsId)).data.ownerId == request.auth.uid;
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isOwnerOrImplicit(workspaceId);
+    }
+
+    function isMember(wsId) {
+      return isSignedIn() && (
+        isOwnerOrImplicit(wsId) ||
+        exists(/databases/$(database)/documents/workspaces/$(wsId)/members/$(request.auth.uid))
+      );
+    }
+
+    function memberRole(wsId) {
+      return isOwnerOrImplicit(wsId)
+        ? 'owner'
+        : (exists(/databases/$(database)/documents/workspaces/$(wsId)/members/$(request.auth.uid))
+            ? get(/databases/$(database)/documents/workspaces/$(wsId)/members/$(request.auth.uid)).data.role
+            : 'none');
+    }
+
+    function canWrite(wsId) {
+      return isSignedIn() && (
+        isOwnerOrImplicit(wsId) ||
+        memberRole(wsId) in ['owner', 'maintainer', 'write']
+      );
+    }
+
+    function canMaintain(wsId) {
+      return isSignedIn() && (
+        isOwnerOrImplicit(wsId) ||
+        memberRole(wsId) in ['owner', 'maintainer']
+      );
+    }
+
+    function isWorkspacePublicData(data) {
+      return data.visibility == 'public' || (!('visibility' in data) && data.isPublic == true);
+    }
+
+    function isWorkspaceLinkReadable(data) {
+      return isWorkspacePublicData(data) || data.visibility == 'unlisted';
+    }
+
+    function canReadWorkspace(workspaceId) {
+      return isWorkspaceLinkReadable(get(/databases/$(database)/documents/workspaces/$(workspaceId)).data) ||
+        isMember(workspaceId);
+    }
+
+    function isValidMemberDoc(data, uid) {
+      return data.keys().hasAll(['uid', 'role', 'addedBy', 'addedAt', 'displayName', 'email'])
+        && data.uid == uid
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
+        && data.role in ['owner', 'maintainer', 'write', 'read']
+        && data.addedBy is string && data.addedBy.size() > 0 && data.addedBy.size() <= 128
+        && data.addedAt is string && data.addedAt.size() <= 64
+        && data.displayName is string && data.displayName.size() <= 128
+        && data.email is string && data.email.size() <= 255;
+    }
+
+    function isValidInviteDoc(data) {
+      return data.keys().hasAll(['email', 'role', 'invitedBy', 'status', 'createdAt', 'expiresAt'])
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 255
+        && data.email == data.email.lower()
+        && data.role in ['maintainer', 'write', 'read']
+        && data.invitedBy is string && data.invitedBy.size() > 0 && data.invitedBy.size() <= 128
+        && data.status in ['pending', 'accepted', 'revoked']
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.expiresAt is string && data.expiresAt.size() <= 64;
+    }
+
+    function isValidPresenceDoc(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'mode', 'lastActiveAt'])
+        && data.uid == uid
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 128
+        && data.mode in ['viewing', 'editing']
+        && data.lastActiveAt is string && data.lastActiveAt.size() <= 64
+        && (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 500))
+        && (!('workflowId' in data) || (data.workflowId is string && data.workflowId.size() <= 128))
+        && (!('workflowName' in data) || (data.workflowName is string && data.workflowName.size() <= 128));
+    }
+
+    function isValidActivityDoc(data) {
+      return data.keys().hasAll(['id', 'workspaceId', 'actorId', 'actorName', 'action', 'targetName', 'timestamp'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.workspaceId is string && data.workspaceId.size() > 0 && data.workspaceId.size() <= 128
+        && data.actorId is string && data.actorId.size() > 0 && data.actorId.size() <= 128
+        && data.actorName is string && data.actorName.size() > 0 && data.actorName.size() <= 128
+        && data.action in ['workflow_updated', 'workflow_cloned', 'workflow_shared', 'workflow_exported', 'agent_updated', 'commit_pushed', 'member_joined', 'invite_sent', 'visibility_changed']
+        && data.targetName is string && data.targetName.size() > 0 && data.targetName.size() <= 200
+        && data.timestamp is string && data.timestamp.size() <= 64
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && (!('actorAvatar' in data) || (data.actorAvatar is string && data.actorAvatar.size() <= 500));
+    }
+
+    function isValidWorkflowDoc(data, workflowId) {
+      return data.keys().hasAll(['id', 'name', 'ownerId'])
+        && data.id == workflowId
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 128
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && (!('workspaceId' in data) || (data.workspaceId is string && data.workspaceId.size() <= 128))
+        && (!('nodes' in data) || (data.nodes is list && data.nodes.size() <= 200))
+        && (!('connections' in data) || (data.connections is list && data.connections.size() <= 400))
+        && (!('visibility' in data) || data.visibility in ['private', 'unlisted', 'public'])
+        && (!('isPublic' in data) || data.isPublic is bool);
+    }
+
+    function isValidWorkspaceAgentDoc(data, agentId) {
+      return data.keys().hasAll(['id', 'name', 'model', 'ownerId'])
+        && data.id == agentId
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 128
+        && data.model is string && data.model.size() > 0 && data.model.size() <= 64
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128;
+    }
+
+    function isAllowedClientVisibilityUpdate() {
+      return (!('visibility' in incoming()) || incoming().visibility == 'private' || ('visibility' in existing() && incoming().visibility == existing().visibility))
+        && (!('isPublic' in incoming()) || incoming().isPublic == false || ('isPublic' in existing() && incoming().isPublic == existing().isPublic));
+    }
+
+    // 2. Workspaces & Automation Projects
+    match /workspaces/{workspaceId} {
+      allow get: if isWorkspaceLinkReadable(resource.data) || (
+        isSignedIn() && (
+          resource.data.ownerId == request.auth.uid ||
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid))
+        )
+      );
+      allow list: if isWorkspacePublicData(resource.data) || (
+        isSignedIn() && resource.data.ownerId == request.auth.uid
+      );
+      allow create: if isSignedIn()
+                    && isValidId(workspaceId)
+                    && incoming().ownerId == request.auth.uid
+                    && incoming().name is string
+                    && incoming().name.size() <= 128
+                    && (!('visibility' in incoming()) || incoming().visibility == 'private')
+                    && (!('isPublic' in incoming()) || incoming().isPublic == false)
+                    && (!('license' in incoming()) || (incoming().license is string && incoming().license.size() <= 64));
+      allow update: if isSignedIn()
+                    && incoming().ownerId == existing().ownerId
+                    && incoming().name is string
+                    && incoming().name.size() <= 128
+                    && (!('visibility' in incoming()) || incoming().visibility in ['private', 'unlisted', 'public'])
+                    && isAllowedClientVisibilityUpdate()
+                    && (!('license' in incoming()) || (incoming().license is string && incoming().license.size() <= 64))
+                    && (
+                      canMaintain(workspaceId) ||
+                      (canWrite(workspaceId) && incoming().diff(existing()).affectedKeys().hasOnly(['currentHeadCommit', 'currentBranch', 'defaultBranch', 'workflowIds', 'agentIds', 'snippetIds', 'readme', 'updatedAt']))
+                    );
+      allow delete: if isWorkspaceOwner(workspaceId);
+
+      // Subcollection: Content-addressable file blobs
+      match /blobs/{blobId} {
+        allow read: if canReadWorkspace(workspaceId);
+        allow create, update: if canWrite(workspaceId)
+                              && isValidId(blobId)
+                              && incoming().content is string
+                              && incoming().content.size() <= 900000;
+        allow delete: if canWrite(workspaceId);
+      }
+
+      // Subcollection: Commit history pointers
+      match /commits/{commitId} {
+        allow read: if canReadWorkspace(workspaceId);
+        allow create, update: if canWrite(workspaceId)
+                              && isValidId(commitId)
+                              && incoming().message is string
+                              && incoming().message.size() <= 500;
+        allow delete: if canWrite(workspaceId);
+      }
+
+      // Subcollection: Branch pointers
+      match /branches/{branchId} {
+        allow read: if canReadWorkspace(workspaceId);
+        allow create, update: if canWrite(workspaceId)
+                              && isValidId(branchId)
+                              && incoming().name is string
+                              && incoming().name.size() <= 128;
+        allow delete: if canWrite(workspaceId);
+      }
+
+      // Subcollection: Pull requests
+      match /pull_requests/{prId} {
+        allow read: if canReadWorkspace(workspaceId);
+        allow create: if isMember(workspaceId)
+                      && isValidId(prId)
+                      && incoming().title is string
+                      && incoming().title.size() > 0
+                      && incoming().title.size() <= 255
+                      && incoming().status in ['open', 'merged', 'closed']
+                      && (incoming().status == 'open' || canMaintain(workspaceId));
+        allow update: if canMaintain(workspaceId)
+                      && isValidId(prId)
+                      && incoming().title is string
+                      && incoming().title.size() > 0
+                      && incoming().title.size() <= 255
+                      && incoming().status in ['open', 'merged', 'closed'];
+        allow delete: if canMaintain(workspaceId);
+      }
+
+      // Subcollection: Workspace Members
+      match /members/{uid} {
+        allow read: if isMember(workspaceId);
+        allow create: if canMaintain(workspaceId)
+                      && isValidId(uid)
+                      && isValidMemberDoc(incoming(), uid)
+                      && uid != request.auth.uid
+                      && uid != get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId
+                      && incoming().role in ['maintainer', 'write', 'read'];
+        allow update: if canMaintain(workspaceId)
+                      && isValidId(uid)
+                      && isValidMemberDoc(incoming(), uid)
+                      && incoming().uid == existing().uid
+                      && uid != request.auth.uid
+                      && uid != get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId
+                      && existing().role != 'owner'
+                      && incoming().role in ['maintainer', 'write', 'read']
+                      && (existing().role != 'maintainer' || isOwnerOrImplicit(workspaceId));
+        allow delete: if isValidId(uid)
+                      && existing().role != 'owner'
+                      && uid != get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId
+                      && (
+                        (isSignedIn() && uid == request.auth.uid) ||
+                        (canMaintain(workspaceId) && (existing().role != 'maintainer' || isOwnerOrImplicit(workspaceId)))
+                      );
+      }
+
+      // Subcollection: Workspace Invites (canMaintain only; acceptance handled by server Admin SDK)
+      match /invites/{inviteId} {
+        allow read: if canMaintain(workspaceId);
+        allow create: if canMaintain(workspaceId)
+                      && isValidId(inviteId)
+                      && isValidInviteDoc(incoming())
+                      && incoming().invitedBy == request.auth.uid
+                      && incoming().status == 'pending';
+        allow update: if canMaintain(workspaceId)
+                      && isValidId(inviteId)
+                      && isValidInviteDoc(incoming())
+                      && incoming().invitedBy == existing().invitedBy
+                      && incoming().email == existing().email;
+        allow delete: if canMaintain(workspaceId);
+      }
+
+      // Subcollection: Real-time Presence Indicators
+      match /presence/{uid} {
+        allow read: if isMember(workspaceId);
+        allow create, update: if isSignedIn()
+                              && isMember(workspaceId)
+                              && uid == request.auth.uid
+                              && isValidPresenceDoc(incoming(), uid);
+        allow delete: if isSignedIn() && uid == request.auth.uid;
+      }
+
+      // Subcollection: Project Activity Feed
+      match /activity/{activityId} {
+        allow read: if isMember(workspaceId);
+        allow create: if isSignedIn()
+                      && isMember(workspaceId)
+                      && isValidId(activityId)
+                      && isValidActivityDoc(incoming())
+                      && incoming().actorId == request.auth.uid
+                      && incoming().workspaceId == workspaceId;
+        allow update, delete: if false;
+      }
+
+      // Subcollection: Shared Workspace Workflows (real-time collaboration sync)
+      match /workflows/{workflowId} {
+        allow read: if canReadWorkspace(workspaceId);
+        allow create, update: if canWrite(workspaceId)
+                              && isValidId(workflowId)
+                              && isValidWorkflowDoc(incoming(), workflowId)
+                              && isAllowedClientVisibilityUpdate();
+        allow delete: if canMaintain(workspaceId) || (canWrite(workspaceId) && existing().ownerId == request.auth.uid);
+      }
+
+      // Subcollection: Shared Workspace AI Agents (real-time collaboration sync)
+      match /agents/{agentId} {
+        allow read: if canReadWorkspace(workspaceId);
+        allow create, update: if canWrite(workspaceId)
+                              && isValidId(agentId)
+                              && isValidWorkspaceAgentDoc(incoming(), agentId);
+        allow delete: if canMaintain(workspaceId) || (canWrite(workspaceId) && existing().ownerId == request.auth.uid);
+      }
+
+      // Subcollection: Repository-linked Knowledge Base runbooks & specs
+      match /knowledge_docs/{docId} {
+        allow get: if canReadWorkspace(workspaceId);
+        allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || resource.data.isPublic == true);
+        allow create: if isWorkspaceOwner(workspaceId)
+                      && isValidKnowledgeDocId(docId)
+                      && isValidKnowledgeDoc(incoming())
+                      && incoming().id == docId
+                      && incoming().scope == 'repository'
+                      && incoming().workspaceId == workspaceId;
+        allow update: if isWorkspaceOwner(workspaceId)
+                      && isValidKnowledgeDocId(docId)
+                      && isValidKnowledgeDoc(incoming())
+                      && incoming().id == existing().id
+                      && incoming().ownerId == existing().ownerId
+                      && incoming().createdAt == existing().createdAt;
+        allow delete: if isWorkspaceOwner(workspaceId);
+      }
+    }
+
+    // Collection-group discovery for a signed-in user's shared memberships
+    match /{path=**}/members/{uid} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // 3. Code Resources (Snippets, Scripts, Payloads) — server/Admin SDK writes only
+    match /code_resources/{resourceId} {
+      allow get: if isSignedIn() && (resource.data.ownerId == request.auth.uid || resource.data.isPublic == true);
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || resource.data.isPublic == true);
+      allow create, update: if false;
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    // 4. Automation Workflows — public/unlisted share links readable without login; owners & workspace writers can save
+    match /workflows/{workflowId} {
+      allow get: if resource.data.visibility in ['public', 'unlisted']
+                 || resource.data.isPublic == true
+                 || (isSignedIn() && (
+                      resource.data.ownerId == request.auth.uid ||
+                      (resource.data.workspaceId is string && isMember(resource.data.workspaceId))
+                    ));
+      allow list: if resource.data.visibility == 'public'
+                  || resource.data.isPublic == true
+                  || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isSignedIn()
+                    && isValidId(workflowId)
+                    && isValidWorkflowDoc(incoming(), workflowId)
+                    && incoming().ownerId == request.auth.uid
+                    && (!('visibility' in incoming()) || incoming().visibility == 'private')
+                    && (!('isPublic' in incoming()) || incoming().isPublic == false);
+      allow update: if isSignedIn()
+                    && isValidId(workflowId)
+                    && isValidWorkflowDoc(incoming(), workflowId)
+                    && incoming().ownerId == existing().ownerId
+                    && isAllowedClientVisibilityUpdate()
+                    && (
+                      existing().ownerId == request.auth.uid ||
+                      (existing().workspaceId is string && canWrite(existing().workspaceId))
+                    );
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    // 5. Sanitized Automation Templates — public read
+    match /templates/{templateId} {
+      allow read: if true;
+      allow create, update: if false;
+      allow delete: if isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+  }
+}
