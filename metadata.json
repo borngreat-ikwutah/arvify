@@ -1,0 +1,6 @@
+{
+  "name": "Arvify",
+  "description": "Arvify — A collaborative engineering platform for AI automation teams to version-control workflows with semantic node-level diffs, manage role-based workspace access, enforce server-side secret scanning before publishing, ground AI agents with repository and team Knowledge Base runbooks, and store credentials in a zero-knowledge vault.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
