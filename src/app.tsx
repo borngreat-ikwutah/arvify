@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { collection, doc, query, where, limit, onSnapshot } from 'firebase/firestore';
-import { db, testFirestoreConnection } from './services/firebase';
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { AuthModal } from './components/auth/AuthModal';
+import { db, testFirestoreConnection } from './shared/platform/firebase';
+import { AuthProvider, useAuth } from './features/auth/AuthContext';
+import { AuthModal } from './features/auth/AuthModal';
 import {
   bootstrapInitialUserData,
   persistWorkspace,
@@ -37,55 +37,55 @@ import {
   subscribeWorkspaceWorkflows,
   subscribeWorkspaceAgents,
   subscribeSharedWorkspaceDoc
-} from './services/firestoreData';
-import { STARTER_KNOWLEDGE_DOCS } from './services/knowledgeChunker';
-import { generateHash, commitChanges, generateInitialsAvatar } from './services/versionControl';
+} from './shared/platform/firestoreData';
+import { STARTER_KNOWLEDGE_DOCS } from './features/knowledge/knowledgeChunker';
+import { generateHash, commitChanges, generateInitialsAvatar } from './features/repository/versionControl';
 
-import { Sidebar } from './components/layout/Sidebar';
-import { Header } from './components/layout/Header';
-import { RightContextPanel } from './components/layout/RightContextPanel';
-import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
+import { Sidebar } from './shared/layout/Sidebar';
+import { Header } from './shared/layout/Header';
+import { RightContextPanel } from './shared/layout/RightContextPanel';
+import { CommandPaletteModal } from './shared/layout/CommandPaletteModal';
 import {
   ShortcutGuidePopup,
   getShortcutGuideForSection,
   ContextualShortcutGuide
-} from './components/layout/ShortcutGuidePopup';
-import { DevMatrixAICopilot } from './components/ai/DevMatrixAICopilot';
-import { GuidedTour } from './components/onboarding/GuidedTour';
+} from './shared/layout/ShortcutGuidePopup';
+import { DevMatrixAICopilot } from './features/ai/DevMatrixAICopilot';
+import { GuidedTour } from './features/onboarding/GuidedTour';
 import {
   ARVIFY_ONBOARDING_TOUR_STEPS,
   HAS_SEEN_TOUR_STORAGE_KEY
-} from './data/guidedTourSteps';
+} from './features/onboarding/guidedTourSteps';
 
 // Section Views
-import { AutomationDashboard } from './components/dashboard/AutomationDashboard';
-import { ActivityCentre } from './components/activity/ActivityCentre';
-import { AutomationStudio } from './components/automation/AutomationStudio';
-import { AIAgentBuilder } from './components/agents/AIAgentBuilder';
-import { SavedLibraryView } from './components/library/SavedLibraryView';
-import { IntegrationsHub } from './components/automation/IntegrationsHub';
-import { ExecutionMonitor } from './components/automation/ExecutionMonitor';
-import { DevMatrixAIAssistant } from './components/ai/DevMatrixAIAssistant';
-import { KnowledgeBase } from './components/knowledge/KnowledgeBase';
-import { RepositoryView } from './components/repository/RepositoryView';
-import { AutomationTemplateLibrary } from './components/templates/AutomationTemplateLibrary';
-import { AutomationExploreView } from './components/explore/AutomationExploreView';
-import { DeveloperVault } from './components/vault/DeveloperVault';
-import { CreditsWalletPage } from './components/credits/CreditsWalletPage';
-import { BuyCreditsModal } from './components/credits/BuyCreditsModal';
+import { AutomationDashboard } from './features/dashboard/AutomationDashboard';
+import { ActivityCentre } from './features/activity/ActivityCentre';
+import { AutomationStudio } from './features/automation/AutomationStudio';
+import { AIAgentBuilder } from './features/agents/AIAgentBuilder';
+import { SavedLibraryView } from './features/library/SavedLibraryView';
+import { IntegrationsHub } from './features/automation/IntegrationsHub';
+import { ExecutionMonitor } from './features/automation/ExecutionMonitor';
+import { DevMatrixAIAssistant } from './features/ai/DevMatrixAIAssistant';
+import { KnowledgeBase } from './features/knowledge/KnowledgeBase';
+import { RepositoryView } from './features/repository/RepositoryView';
+import { AutomationTemplateLibrary } from './features/templates/AutomationTemplateLibrary';
+import { AutomationExploreView } from './features/explore/AutomationExploreView';
+import { DeveloperVault } from './features/vault/DeveloperVault';
+import { CreditsWalletPage } from './features/credits/CreditsWalletPage';
+import { BuyCreditsModal } from './features/credits/BuyCreditsModal';
 import {
   ensureDailyRefill,
   ensureWelcomeBonus,
   getBalance,
   setActiveCreditsUser,
   subscribeCredits
-} from './services/creditsService';
+} from './features/credits/creditsService';
 
 import {
   EXAMPLE_WORKSPACES,
   EXAMPLE_WORKFLOWS,
   EXAMPLE_AGENTS
-} from './data/examples';
+} from './shared/data/examples';
 
 import {
   ProjectWorkspace,
@@ -105,9 +105,9 @@ import {
   WorkspacePresence,
   WorkspaceActivityItem,
   WorkspaceVisibility
-} from './types';
+} from './shared/types/index';
 import { RefreshCw, LogIn, Copy, Globe, EyeOff, X, Workflow as WorkflowIcon, Loader2 } from 'lucide-react';
-import { findVaultGeminiKey } from './utils/aiKeyHelper';
+import { findVaultGeminiKey } from './features/vault/aiKeyHelper';
 import {
   UNOPENED_PROJECTS_KEY,
   UNOPENED_WORKFLOWS_KEY,
@@ -129,7 +129,7 @@ import {
   writeStoredBoolean,
   readStoredTemplates,
   writeStoredTemplates
-} from './utils/workItems';
+} from './shared/workItems';
 
 function DevMatrixApp() {
   const { firebaseUser, userProfile, loading: authLoading, logout } = useAuth();

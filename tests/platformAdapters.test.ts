@@ -12,8 +12,8 @@ import {
   exportWorkflowToZapier,
   exportWorkflowToDify,
   exportWorkflowToPlatform
-} from '../src/services/platformAdapters';
-import { N8nWorkflow } from '../src/types';
+} from '../src/features/automation/platformAdapters';
+import { N8nWorkflow } from '../src/shared/types/index';
 
 const sampleArvifyWorkflow: N8nWorkflow = {
   id: 'wf_test_1',
