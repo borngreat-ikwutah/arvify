@@ -1342,7 +1342,7 @@ export const AutomationStudio: React.FC<AutomationStudioProps> = ({
     }
 
     try {
-      const res = await fetch('/api/integrations/n8n/test-connection', {
+      const res = await authedFetch('/api/integrations/n8n/test-connection', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1382,7 +1382,7 @@ export const AutomationStudio: React.FC<AutomationStudioProps> = ({
     setFetchNotice(null);
 
     try {
-      const res = await fetch('/api/integrations/n8n/fetch-workflows', {
+      const res = await authedFetch('/api/integrations/n8n/fetch-workflows', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1911,7 +1911,7 @@ Output ONLY the one-line commit message. No quotes, no markdown, no pleasantries
     setDeployN8nResult(null);
 
     try {
-      const res = await fetch('/api/integrations/n8n/deploy-workflow', {
+      const res = await authedFetch('/api/integrations/n8n/deploy-workflow', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1962,7 +1962,7 @@ Output ONLY the one-line commit message. No quotes, no markdown, no pleasantries
     setIsFetchingRemote(true);
     setRemoteFetchNotice(null);
     try {
-      const res = await fetch('/api/integrations/n8n/fetch-workflows', {
+      const res = await authedFetch('/api/integrations/n8n/fetch-workflows', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

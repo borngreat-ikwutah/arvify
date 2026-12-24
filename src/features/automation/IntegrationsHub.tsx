@@ -20,6 +20,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { VaultSecret } from '@/shared/types/index';
+import { authedFetch } from '@/features/auth/authedFetch';
 import { ConnectionsManager } from './ConnectionsManager';
 
 export type IntegrationStatus = 'available' | 'connected' | 'disconnected' | 'error';
@@ -178,7 +179,7 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
     setN8nTestFeedback(null);
 
     try {
-      const res = await fetch('/api/integrations/n8n/test-connection', {
+      const res = await authedFetch('/api/integrations/n8n/test-connection', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -261,7 +262,7 @@ export const IntegrationsHub: React.FC<IntegrationsHubProps> = ({
     setDifyTestFeedback(null);
 
     try {
-      const res = await fetch('/api/integrations/dify/test-connection', {
+      const res = await authedFetch('/api/integrations/dify/test-connection', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

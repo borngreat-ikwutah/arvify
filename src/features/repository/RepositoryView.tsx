@@ -674,7 +674,7 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
     setIsFetchingDifyApps(true);
     setImportStatusMsg(null);
     try {
-      const res = await fetch('/api/integrations/dify/fetch-apps', {
+      const res = await authedFetch('/api/integrations/dify/fetch-apps', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

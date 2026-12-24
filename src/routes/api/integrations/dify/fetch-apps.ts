@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { isBlockedUrl, jsonResponse } from '@/server/http.server';
+import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
+import { isBlockedUrl, isRateLimited, jsonResponse } from '@/server/http.server';
 
 type DifyApp = { id: string; name?: string; mode?: string; description?: string };
 
@@ -7,6 +8,13 @@ export const Route = createFileRoute('/api/integrations/dify/fetch-apps')({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const caller = await verifyFirebaseBearerToken(request);
+        if (!caller) {
+          return jsonResponse({ ok: false, error: 'Sign in to use integrations.' }, 401);
+        }
+        if (isRateLimited(caller.uid)) {
+          return jsonResponse({ ok: false, error: 'Too many requests. Please wait a moment and try again.' }, 429);
+        }
         const body: Record<string, unknown> = await request.json().catch(() => ({}));
         const instanceUrl = typeof body.instanceUrl === 'string' ? body.instanceUrl : undefined;
         const apiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
@@ -28,6 +36,7 @@ export const Route = createFileRoute('/api/integrations/dify/fetch-apps')({
 
         try {
           const listRes = await fetch(`${cleanUrl}/console/api/apps?page=1&limit=20`, {
+            redirect: 'error',
             method: 'GET',
             headers: authHeaders,
             signal: AbortSignal.timeout(15_000),
@@ -46,7 +55,8 @@ export const Route = createFileRoute('/api/integrations/dify/fetch-apps')({
             rawApps.map(async (appItem) => {
               let dslYaml = '';
               try {
-                const exportRes = await fetch(`${cleanUrl}/console/api/apps/${appItem.id}/export`, {
+                const exportRes = await fetch(`${cleanUrl}/console/api/apps/${encodeURIComponent(String(appItem.id))}/export`, {
+                  redirect: 'error',
                   method: 'GET',
                   headers: authHeaders,
                 });
