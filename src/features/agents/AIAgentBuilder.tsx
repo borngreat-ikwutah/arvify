@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { authedFetch } from '@/features/auth/authedFetch';
 import {
   Bot,
   Plus,
@@ -210,7 +211,7 @@ System Prompt excerpt: "${(agentSystemPrompt || '').slice(0, 150)}"
 Instructions count: ${instructionsList.length}
 Output ONLY the one-line commit message. No quotes, no markdown, no pleasantries.`;
 
-      const res = await fetch('/api/copilot/chat', {
+      const res = await authedFetch('/api/copilot/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -421,7 +422,7 @@ Output ONLY the one-line commit message. No quotes, no markdown, no pleasantries
 
     try {
       const boundChunks = collectAgentKnowledgeChunks(activeAgent);
-      const res = await fetch('/api/agents/evaluate', {
+      const res = await authedFetch('/api/agents/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { authedFetch } from '@/features/auth/authedFetch';
 import {
   Sparkles,
   Send,
@@ -220,7 +221,7 @@ export const DevMatrixAIAssistant: React.FC<DevMatrixAIAssistantProps> = ({
             .flatMap((d) => d.chunks || [])
         : [];
 
-      const res = await fetch('/api/copilot/chat', {
+      const res = await authedFetch('/api/copilot/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

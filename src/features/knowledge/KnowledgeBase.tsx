@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { authedFetch } from '@/features/auth/authedFetch';
 import {
   BookOpen,
   Search,
@@ -353,7 +354,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({
           ? `Autoship: ${activeWorkspace?.name || 'Active Autoship'}`
           : 'All Knowledge (Global + Autoships)';
 
-      const res = await fetch('/api/knowledge/ask', {
+      const res = await authedFetch('/api/knowledge/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

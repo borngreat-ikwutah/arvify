@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { authedFetch } from '@/features/auth/authedFetch';
 import {
   Workflow,
   Play,
@@ -594,7 +595,7 @@ export const AutomationStudio: React.FC<AutomationStudioProps> = ({
     setTestRunFeedback(null);
 
     try {
-      const res = await fetch('/api/workflows/test-run', {
+      const res = await authedFetch('/api/workflows/test-run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ workflow: activeWorkflow })
@@ -1855,7 +1856,7 @@ Trigger: ${activeWorkflow.triggerType}
 Nodes: ${activeWorkflow.nodes.map((n) => `${n.name} (${n.type})`).join(', ')}
 Output ONLY the one-line commit message. No quotes, no markdown, no pleasantries.`;
 
-      const res = await fetch('/api/copilot/chat', {
+      const res = await authedFetch('/api/copilot/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
