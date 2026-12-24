@@ -28,9 +28,10 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128;
     }
 
-    // 1. User Profiles
+    // 1. User Profiles (get is self-only; cross-user display data is
+    // denormalized into members/activity/presence docs instead)
     match /users/{userId} {
-      allow get: if isSignedIn();
+      allow get: if isOwner(userId);
       allow list: if isSignedIn() && resource.data.id == request.auth.uid;
       allow create: if isOwner(userId)
                     && incoming().id == userId
@@ -326,15 +327,11 @@ service cloud.firestore {
         allow delete: if canMaintain(workspaceId);
       }
 
-      // Subcollection: Workspace Members
+      // Membership is granted only via the server invite-accept transaction
+      // (Admin SDK): client-side create would bypass the verified-email flow.
       match /members/{uid} {
         allow read: if isMember(workspaceId);
-        allow create: if canMaintain(workspaceId)
-                      && isValidId(uid)
-                      && isValidMemberDoc(incoming(), uid)
-                      && uid != request.auth.uid
-                      && uid != get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId
-                      && incoming().role in ['maintainer', 'write', 'read'];
+        allow create: if false;
         allow update: if canMaintain(workspaceId)
                       && isValidId(uid)
                       && isValidMemberDoc(incoming(), uid)
@@ -361,11 +358,16 @@ service cloud.firestore {
                       && isValidInviteDoc(incoming())
                       && incoming().invitedBy == request.auth.uid
                       && incoming().status == 'pending';
+        // Updates may only change status (revoke/accept bookkeeping); role,
+        // expiry, and identity fields are pinned to the original invite.
         allow update: if canMaintain(workspaceId)
                       && isValidId(inviteId)
                       && isValidInviteDoc(incoming())
                       && incoming().invitedBy == existing().invitedBy
-                      && incoming().email == existing().email;
+                      && incoming().email == existing().email
+                      && incoming().role == existing().role
+                      && incoming().createdAt == existing().createdAt
+                      && incoming().expiresAt == existing().expiresAt;
         allow delete: if canMaintain(workspaceId);
       }
 
@@ -394,26 +396,43 @@ service cloud.firestore {
       // Subcollection: Shared Workspace Workflows (real-time collaboration sync)
       match /workflows/{workflowId} {
         allow read: if canReadWorkspace(workspaceId);
-        allow create, update: if canWrite(workspaceId)
-                              && isValidId(workflowId)
-                              && isValidWorkflowDoc(incoming(), workflowId)
-                              && isAllowedClientVisibilityUpdate();
+        allow create: if canWrite(workspaceId)
+                      && isValidId(workflowId)
+                      && isValidWorkflowDoc(incoming(), workflowId)
+                      && incoming().ownerId == request.auth.uid
+                      && isAllowedClientVisibilityUpdate();
+        // ownerId continuity: writers may not reassign ownership (reassigning
+        // to self would then satisfy the delete rule below).
+        allow update: if canWrite(workspaceId)
+                      && isValidId(workflowId)
+                      && isValidWorkflowDoc(incoming(), workflowId)
+                      && incoming().ownerId == existing().ownerId
+                      && isAllowedClientVisibilityUpdate();
         allow delete: if canMaintain(workspaceId) || (canWrite(workspaceId) && existing().ownerId == request.auth.uid);
       }
 
       // Subcollection: Shared Workspace AI Agents (real-time collaboration sync)
       match /agents/{agentId} {
         allow read: if canReadWorkspace(workspaceId);
-        allow create, update: if canWrite(workspaceId)
-                              && isValidId(agentId)
-                              && isValidWorkspaceAgentDoc(incoming(), agentId);
+        allow create: if canWrite(workspaceId)
+                      && isValidId(agentId)
+                      && isValidWorkspaceAgentDoc(incoming(), agentId)
+                      && incoming().ownerId == request.auth.uid;
+        allow update: if canWrite(workspaceId)
+                      && isValidId(agentId)
+                      && isValidWorkspaceAgentDoc(incoming(), agentId)
+                      && incoming().ownerId == existing().ownerId;
         allow delete: if canMaintain(workspaceId) || (canWrite(workspaceId) && existing().ownerId == request.auth.uid);
       }
 
       // Subcollection: Repository-linked Knowledge Base runbooks & specs
       match /knowledge_docs/{docId} {
         allow get: if canReadWorkspace(workspaceId);
-        allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || resource.data.isPublic == true);
+        // isPublic docs are only listable by readers already allowed on the
+        // parent workspace — the flag cannot expose a private workspace.
+        allow list: if isSignedIn()
+                    && (resource.data.ownerId == request.auth.uid
+                        || (resource.data.isPublic == true && canReadWorkspace(workspaceId)));
         allow create: if isWorkspaceOwner(workspaceId)
                       && isValidKnowledgeDocId(docId)
                       && isValidKnowledgeDoc(incoming())
