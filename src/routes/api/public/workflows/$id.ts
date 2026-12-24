@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { redactContent } from '@/server/secretScanner';
 import { adminDb } from '@/server/firebaseAdmin.server';
-import { jsonResponse } from '@/server/http.server';
+import { createCorrelationId, jsonResponse, logServerError } from '@/server/http.server';
 
 export const Route = createFileRoute('/api/public/workflows/$id')({
   server: {
@@ -33,7 +33,12 @@ export const Route = createFileRoute('/api/public/workflows/$id')({
               404,
             );
           }
-          return jsonResponse({ ok: false, error: msg || 'Failed to load shared workflow.' }, 500);
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'public/workflows/$id', err);
+          return jsonResponse(
+            { ok: false, error: 'Failed to load shared workflow. Please try again.', correlationId },
+            500,
+          );
         }
       },
     },
