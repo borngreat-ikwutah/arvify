@@ -21,7 +21,7 @@ export const Route = createFileRoute('/api/knowledge/ask')({
             401,
           );
         }
-        if (isAiRateLimited(request)) {
+        if (isAiRateLimited(request, caller.uid)) {
           return jsonResponse(
             {
               ok: false,

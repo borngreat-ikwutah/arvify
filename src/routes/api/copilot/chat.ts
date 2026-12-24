@@ -70,7 +70,7 @@ export const Route = createFileRoute('/api/copilot/chat')({
             401,
           );
         }
-        if (isAiRateLimited(request)) {
+        if (isAiRateLimited(request, caller.uid)) {
           return jsonResponse(
             {
               ok: false,

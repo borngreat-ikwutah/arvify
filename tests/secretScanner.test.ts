@@ -93,6 +93,53 @@ test('flags known credential formats and masks previews', () => {
   assert.equal(redacted.redactions, 1);
 });
 
+test('flags sensitive key:value lines in YAML/properties text and redacts them', () => {
+  const yaml = scanContent('apiKey: not-a-real-format-xyz\nnote: hello');
+  assert.equal(yaml.length, 1);
+  assert.equal(yaml[0].type, 'Sensitive Field (apiKey)');
+  assert.equal(yaml[0].path, 'line 1');
+
+  const properties = scanContent('db.password=hunter2secretvalue');
+  assert.ok(properties.some((f) => f.type === 'Sensitive Field (db.password)'));
+
+  const redacted = redactContent('apiKey: not-a-real-format-xyz\nnote: hello');
+  assert.equal(redacted.content, 'apiKey: [REDACTED]\nnote: hello');
+  assert.equal(redacted.redactions, 1);
+});
+
+test('does not double-report a key:value line already caught by a pattern', () => {
+  const findings = scanContent(`Authorization: Bearer ${'A'.repeat(24)}`);
+  assert.ok(findings.length >= 1);
+  assert.ok(!findings.some((f) => f.type.startsWith('Sensitive Field')));
+});
+
+test('flags passwd/pwd/credential keys and sk-ant-/sk_test_ formats', () => {
+  for (const key of ['passwd', 'pwd', 'dbCredential']) {
+    const findings = scanContent(JSON.stringify({ [key]: 'some-value-123456' }));
+    assert.ok(
+      findings.some((f) => f.type === `Sensitive Field (${key})`),
+      `expected sensitive finding for ${key}, got ${JSON.stringify(findings)}`,
+    );
+  }
+
+  const anthropic = scanContent(`sk-ant-api03-${'A'.repeat(24)}`);
+  assert.ok(anthropic.some((f) => f.type === 'Anthropic API Key'));
+
+  const stripeTest = scanContent(`sk_test_${'A'.repeat(24)}`);
+  assert.ok(stripeTest.some((f) => f.type === 'Stripe Test Key'));
+});
+
+test('coerces numeric leaves to string for scanning and redaction', () => {
+  const content = JSON.stringify({ password: 12345678, port: 8080 });
+  const findings = scanContent(content);
+  assert.equal(findings.length, 1);
+  assert.equal(findings[0].type, 'Sensitive Field (password)');
+  assert.notEqual(findings[0].preview, '12345678');
+
+  const redacted = redactContent(content);
+  assert.deepEqual(JSON.parse(redacted.content), { password: '[REDACTED]', port: 8080 });
+});
+
 test('handles empty and whitespace-only content', () => {
   assert.deepEqual(scanContent(''), []);
   assert.deepEqual(scanContent('   \n  '), []);

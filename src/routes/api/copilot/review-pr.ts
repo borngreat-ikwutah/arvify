@@ -23,7 +23,7 @@ export const Route = createFileRoute('/api/copilot/review-pr')({
             401,
           );
         }
-        if (isAiRateLimited(request)) {
+        if (isAiRateLimited(request, caller.uid)) {
           return jsonResponse(
             {
               ok: false,

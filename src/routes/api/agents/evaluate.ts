@@ -32,7 +32,7 @@ export const Route = createFileRoute('/api/agents/evaluate')({
             401,
           );
         }
-        if (isAiRateLimited(request)) {
+        if (isAiRateLimited(request, caller.uid)) {
           return jsonResponse(
             {
               ok: false,
