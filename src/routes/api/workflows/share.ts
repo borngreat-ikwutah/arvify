@@ -5,7 +5,7 @@ import {
   stripUndefinedDeepServer,
   verifyFirebaseBearerToken,
 } from '@/server/firebaseAdmin.server';
-import { isRateLimited, jsonResponse } from '@/server/http.server';
+import { createCorrelationId, isRateLimited, jsonResponse, logServerError } from '@/server/http.server';
 
 type DocData = Record<string, unknown>;
 
@@ -170,10 +170,13 @@ export const Route = createFileRoute('/api/workflows/share')({
 
           return jsonResponse({ ok: true, workflow: payload, visibility, findings });
         } catch (err) {
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'workflows/share', err);
           return jsonResponse(
             {
               ok: false,
-              error: `Could not update sharing settings: ${err instanceof Error ? err.message : 'Internal server error'}`,
+              error: 'Could not update sharing settings. Please try again.',
+              correlationId,
             },
             500,
           );

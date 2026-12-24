@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { createGeminiClient, isAiRateLimited } from '@/server/gemini.server';
-import { jsonResponse } from '@/server/http.server';
+import { createCorrelationId, jsonResponse, logServerError } from '@/server/http.server';
 import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
 import { rankKnowledgeChunks } from '@/server/knowledge.server';
 
@@ -38,10 +38,13 @@ export const Route = createFileRoute('/api/knowledge/retrieve')({
             latencyMs: Math.round(performance.now() - startTime),
           });
         } catch (err) {
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'knowledge/retrieve', err);
           return jsonResponse(
             {
               ok: false,
-              error: `Knowledge retrieval error: ${err instanceof Error ? err.message : 'Failed to rank passages'}`,
+              error: 'Knowledge retrieval failed. Please try again.',
+              correlationId,
             },
             500,
           );

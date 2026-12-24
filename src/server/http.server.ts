@@ -1,5 +1,22 @@
+import { randomUUID } from 'node:crypto';
+
 export function jsonResponse(body: unknown, status = 200): Response {
   return Response.json(body, { status });
+}
+
+/**
+ * Correlation id for generic client errors: the client sees only a safe
+ * message + this id, while the full error is logged server-side under it.
+ * Never log upstream response bodies or secrets under either side.
+ */
+export function createCorrelationId(): string {
+  return randomUUID();
+}
+
+export function logServerError(correlationId: string, context: string, err: unknown): void {
+  console.error(
+    `[${correlationId}] ${context}: ${err instanceof Error ? err.message : 'unknown error'}`,
+  );
 }
 
 export function clientIp(request: Request): string {

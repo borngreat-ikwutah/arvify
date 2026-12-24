@@ -1,6 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
-import { isBlockedUrl, isRateLimited, jsonResponse } from '@/server/http.server';
+import {
+  createCorrelationId,
+  isBlockedUrl,
+  isRateLimited,
+  jsonResponse,
+  logServerError,
+} from '@/server/http.server';
 
 export const Route = createFileRoute('/api/integrations/dify/test-connection')({
   server: {
@@ -63,19 +69,28 @@ export const Route = createFileRoute('/api/integrations/dify/test-connection')({
               401,
             );
           }
+          const correlationId = createCorrelationId();
+          console.error(`[${correlationId}] dify test-connection: upstream HTTP ${response.status}`);
           return jsonResponse(
-            { ok: false, error: `Dify returned HTTP ${response.status}: ${response.statusText}` },
+            {
+              ok: false,
+              error: 'The upstream service returned an error. Please try again.',
+              correlationId,
+            },
             response.status,
           );
         } catch (err) {
           if (err instanceof Error && err.name === 'TimeoutError') {
             return jsonResponse({ ok: false, error: 'Dify connection timed out after 12s.' }, 504);
           }
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'dify test-connection', err);
           return jsonResponse(
             {
               ok: false,
               latencyMs: Math.round(performance.now() - startTime),
-              error: `Could not reach Dify instance: ${err instanceof Error ? err.message : 'Network error'}`,
+              error: 'Could not reach the Dify instance. Please check the URL and try again.',
+              correlationId,
             },
             502,
           );

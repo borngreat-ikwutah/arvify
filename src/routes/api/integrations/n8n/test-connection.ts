@@ -1,6 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
-import { isBlockedUrl, isRateLimited, jsonResponse } from '@/server/http.server';
+import {
+  createCorrelationId,
+  isBlockedUrl,
+  isRateLimited,
+  jsonResponse,
+  logServerError,
+} from '@/server/http.server';
 
 export const Route = createFileRoute('/api/integrations/n8n/test-connection')({
   server: {
@@ -53,8 +59,14 @@ export const Route = createFileRoute('/api/integrations/n8n/test-connection')({
               401,
             );
           }
+          const correlationId = createCorrelationId();
+          console.error(`[${correlationId}] n8n test-connection: upstream HTTP ${response.status}`);
           return jsonResponse(
-            { ok: false, error: `n8n returned HTTP ${response.status}: ${response.statusText}` },
+            {
+              ok: false,
+              error: 'The upstream service returned an error. Please try again.',
+              correlationId,
+            },
             response.status,
           );
         } catch (err) {
@@ -65,11 +77,14 @@ export const Route = createFileRoute('/api/integrations/n8n/test-connection')({
               504,
             );
           }
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'n8n test-connection', err);
           return jsonResponse(
             {
               ok: false,
               latencyMs,
-              error: `Could not reach n8n instance: ${err instanceof Error ? err.message : 'Network error'}`,
+              error: 'Could not reach the n8n instance. Please check the URL and try again.',
+              correlationId,
             },
             502,
           );

@@ -1,6 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
-import { isBlockedUrl, isRateLimited, jsonResponse } from '@/server/http.server';
+import {
+  createCorrelationId,
+  isBlockedUrl,
+  isRateLimited,
+  jsonResponse,
+  logServerError,
+} from '@/server/http.server';
 
 type DifyApp = { id: string; name?: string; mode?: string; description?: string };
 
@@ -42,8 +48,14 @@ export const Route = createFileRoute('/api/integrations/dify/fetch-apps')({
             signal: AbortSignal.timeout(15_000),
           });
           if (!listRes.ok) {
+            const correlationId = createCorrelationId();
+            console.error(`[${correlationId}] dify fetch-apps: upstream HTTP ${listRes.status}`);
             return jsonResponse(
-              { ok: false, error: `Dify Console API returned HTTP ${listRes.status}` },
+              {
+                ok: false,
+                error: 'The upstream service returned an error. Please try again.',
+                correlationId,
+              },
               listRes.status,
             );
           }
@@ -79,8 +91,14 @@ export const Route = createFileRoute('/api/integrations/dify/fetch-apps')({
 
           return jsonResponse({ ok: true, apps: enrichedApps });
         } catch (err) {
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'dify fetch-apps', err);
           return jsonResponse(
-            { ok: false, error: err instanceof Error ? err.message : 'Failed to fetch Dify apps' },
+            {
+              ok: false,
+              error: 'Could not reach the Dify instance. Please check the URL and try again.',
+              correlationId,
+            },
             502,
           );
         }

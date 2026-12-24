@@ -1,6 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
-import { isBlockedUrl, isRateLimited, jsonResponse } from '@/server/http.server';
+import {
+  createCorrelationId,
+  isBlockedUrl,
+  isRateLimited,
+  jsonResponse,
+  logServerError,
+} from '@/server/http.server';
 
 type RawNode = {
   id?: string;
@@ -61,8 +67,14 @@ export const Route = createFileRoute('/api/integrations/n8n/fetch-workflows')({
             signal: AbortSignal.timeout(15_000),
           });
           if (!response.ok) {
+            const correlationId = createCorrelationId();
+            console.error(`[${correlationId}] n8n fetch-workflows: upstream HTTP ${response.status}`);
             return jsonResponse(
-              { ok: false, error: `n8n error: ${response.statusText}` },
+              {
+                ok: false,
+                error: 'The upstream service returned an error. Please try again.',
+                correlationId,
+              },
               response.status,
             );
           }
@@ -91,8 +103,14 @@ export const Route = createFileRoute('/api/integrations/n8n/fetch-workflows')({
 
           return jsonResponse({ ok: true, data: normalized });
         } catch (err) {
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'n8n fetch-workflows', err);
           return jsonResponse(
-            { ok: false, error: err instanceof Error ? err.message : 'Failed to fetch workflows' },
+            {
+              ok: false,
+              error: 'Could not reach the n8n instance. Please check the URL and try again.',
+              correlationId,
+            },
             502,
           );
         }
