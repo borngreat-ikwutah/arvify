@@ -168,7 +168,8 @@ function scanJsonNode(
   if (Array.isArray(node)) {
     node.forEach((item, idx) => {
       const nextPath = currentPath ? `${currentPath}[${idx}]` : `[${idx}]`;
-      scanJsonNode(item, nextPath, null, findings, filePath);
+      // Keep currentKey so {"token": [...]} arrays still hit the sensitive-key rule.
+      scanJsonNode(item, nextPath, currentKey, findings, filePath);
     });
     return;
   }
@@ -298,7 +299,7 @@ function redactJsonNode(
   counter: { count: number }
 ): unknown {
   if (Array.isArray(node)) {
-    return node.map((item) => redactJsonNode(item, null, counter));
+    return node.map((item) => redactJsonNode(item, currentKey, counter));
   }
 
   if (isPlainObject(node)) {

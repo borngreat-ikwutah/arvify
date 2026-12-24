@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isBlockedUrl } from '../src/server/http.server';
+import { isBlockedUrl, isPlaceholderServerKey, isRateLimited } from '../src/server/http.server';
 
 const blockedUrls = [
   // localhost (incl. subdomains and trailing dot)
@@ -89,4 +89,32 @@ test('isBlockedUrl allows public hosts and addresses just outside blocked ranges
   for (const url of allowedUrls) {
     assert.deepEqual(isBlockedUrl(url), { blocked: false }, `expected allowed: ${url}`);
   }
+});
+
+test('isBlockedUrl rejects userinfo tricks and accepts IPs only outside the host', () => {
+  // Userinfo must not mask a private host: example.com is the user, 127.0.0.1 the host.
+  assert.equal(isBlockedUrl('https://example.com@127.0.0.1/').blocked, true);
+  assert.equal(isBlockedUrl('https://user:pass@10.0.0.1/').blocked, true);
+  // A private IP in the query string is data, not the destination.
+  assert.equal(isBlockedUrl('https://example.com/hook?ip=172.20.1.1').blocked, false);
+});
+
+test('isPlaceholderServerKey rejects short, demo, sample, and placeholder env keys', () => {
+  assert.equal(isPlaceholderServerKey(undefined), true);
+  assert.equal(isPlaceholderServerKey(null), true);
+  assert.equal(isPlaceholderServerKey(42), true);
+  assert.equal(isPlaceholderServerKey('1234567'), true); // 7 chars trimmed
+  assert.equal(isPlaceholderServerKey('12345678'), false);
+  assert.equal(isPlaceholderServerKey('sk_live_demo_init_0942_unlocked'), true);
+  assert.equal(isPlaceholderServerKey('my_SAMPLE_key_123'), true);
+  assert.equal(isPlaceholderServerKey('x-placeholder-x'), true);
+  assert.equal(isPlaceholderServerKey('real_long_api_key_value_9876543210'), false);
+});
+
+test('isRateLimited allows 10 requests per key per minute and blocks the 11th', () => {
+  const key = `test_${Date.now()}_${Math.random()}`;
+  for (let i = 0; i < 10; i++) {
+    assert.equal(isRateLimited(key), false, `request ${i + 1} should pass`);
+  }
+  assert.equal(isRateLimited(key), true, '11th request within the window should be blocked');
 });
