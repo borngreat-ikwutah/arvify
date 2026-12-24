@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { authedFetch } from '@/features/auth/authedFetch';
 import {
   GitPullRequest,
   GitMerge,
@@ -176,7 +177,7 @@ export const PullRequestView: React.FC<PullRequestViewProps> = ({
         diffSnippet: d.newContent.slice(0, 1400)
       }));
 
-      const res = await fetch('/api/copilot/review-pr', {
+      const res = await authedFetch('/api/copilot/review-pr', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

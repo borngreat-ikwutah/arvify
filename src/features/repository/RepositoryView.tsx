@@ -69,6 +69,7 @@ import {
   scanContentForSecrets
 } from './versionControl';
 import { auth } from '@/shared/platform/firebase';
+import { authedFetch } from '@/features/auth/authedFetch';
 import {
   listMembers,
   updateMemberRole,
@@ -706,7 +707,7 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
         preview: f.content.slice(0, 600)
       }));
 
-      const res = await fetch('/api/copilot/generate-readme', {
+      const res = await authedFetch('/api/copilot/generate-readme', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2476,7 +2477,7 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
                         const prompt = `Generate a concise git commit message for file "${commitFilePath}" with content:
 ${commitFileContent.slice(0, 300)}
 Output ONLY the one-line conventional commit message (e.g. feat(...): ... or fix(...): ...). No quotes, no markdown.`;
-                        const res = await fetch('/api/copilot/chat', {
+                        const res = await authedFetch('/api/copilot/chat', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ messages: [{ role: 'user', text: prompt }] })

@@ -8,6 +8,7 @@ import {
   resolveGeminiApiKey,
 } from '@/server/gemini.server';
 import { jsonResponse } from '@/server/http.server';
+import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
 
 type ChangedFile = { path: string; additions?: number; deletions?: number; diffSnippet?: string };
 
@@ -15,6 +16,13 @@ export const Route = createFileRoute('/api/copilot/review-pr')({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const caller = await verifyFirebaseBearerToken(request);
+        if (!caller) {
+          return jsonResponse(
+            { ok: false, error: 'Sign in to use this AI feature.' },
+            401,
+          );
+        }
         if (isAiRateLimited(request)) {
           return jsonResponse(
             {
