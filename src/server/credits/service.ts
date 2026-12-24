@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { desc, eq, sql } from 'drizzle-orm';
 import { ensureDbUser, getDb, type Database } from '../db/client';
 import { creditTransactions } from '../db/schema/credits';
+import { users } from '../db/schema/users';
 
 /**
  * Server-side credits ledger (PRD §11). Balance is ALWAYS derived as
@@ -27,6 +28,20 @@ export function utcDateKey(date: Date): string {
 
 export function dailyRefillKey(userId: string, date: Date): string {
   return `refill:${userId}:${utcDateKey(date)}`;
+}
+
+/**
+ * Scoped caller-supplied idempotency keys. The ledger column is globally
+ * unique, so the user (and operation) must be part of the stored key:
+ * otherwise one user replaying another user's key would be handed that
+ * user's transaction as a "duplicate" instead of their own effect.
+ */
+export function spendIdempotencyKey(userId: string, idempotencyKey: string): string {
+  return `spend:${userId}:${idempotencyKey}`;
+}
+
+export function refundIdempotencyKey(userId: string, idempotencyKey: string): string {
+  return `refund:${userId}:${idempotencyKey}`;
 }
 
 /** Credits needed to top `balance` up to `target` (0 when already at/above). */
@@ -79,6 +94,18 @@ async function sumBalance(executor: Database | Tx, userId: string): Promise<numb
   return Number(row?.total ?? 0);
 }
 
+/**
+ * Serialize all ledger mutations for one user. Under read-committed a
+ * balance sum inside a transaction is only a statement snapshot, so two
+ * concurrent spends could both pass the check and drive the derived
+ * balance negative. Locking the users row first (ensured to exist by
+ * `ensureDbUser` before each transaction) makes sum-check-insert atomic
+ * per user; every mutation acquires this lock first, so no deadlock cycle.
+ */
+async function lockUserRow(tx: Tx, userId: string): Promise<void> {
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+}
+
 async function findByIdempotencyKey(
   executor: Database | Tx,
   idempotencyKey: string,
@@ -128,6 +155,7 @@ export async function ensureWelcomeBonus(
   const db = getDb();
   await ensureDbUser(userId, profile);
   return db.transaction(async (tx) => {
+    await lockUserRow(tx, userId);
     const existing = await findByIdempotencyKey(tx, welcomeBonusKey(userId));
     if (existing) return false;
     try {
@@ -161,6 +189,7 @@ export async function ensureDailyRefill(
   await ensureDbUser(userId, profile);
   const key = dailyRefillKey(userId, new Date());
   return db.transaction(async (tx) => {
+    await lockUserRow(tx, userId);
     const existing = await findByIdempotencyKey(tx, key);
     if (existing) return 0;
     const balance = await sumBalance(tx, userId);
@@ -207,9 +236,11 @@ export async function spendCredits(
   }
   const db = getDb();
   await ensureDbUser(userId, profile);
+  const scopedKey = spendIdempotencyKey(userId, input.idempotencyKey);
   try {
     return await db.transaction(async (tx) => {
-      const existing = await findByIdempotencyKey(tx, input.idempotencyKey);
+      await lockUserRow(tx, userId);
+      const existing = await findByIdempotencyKey(tx, scopedKey);
       if (existing) {
         return {
           ok: true as const,
@@ -231,7 +262,7 @@ export async function spendCredits(
           type: 'usage',
           description: input.description,
           relatedId: input.relatedId ?? null,
-          idempotencyKey: input.idempotencyKey,
+          idempotencyKey: scopedKey,
         })
         .returning();
       return {
@@ -244,7 +275,7 @@ export async function spendCredits(
   } catch (err) {
     // Lost an idempotency race: another request inserted this key first.
     if (isUniqueViolation(err)) {
-      const existing = await findByIdempotencyKey(db, input.idempotencyKey);
+      const existing = await findByIdempotencyKey(db, scopedKey);
       if (existing) {
         return { ok: true, balance: await getBalance(userId), transaction: existing, duplicate: true };
       }
@@ -271,9 +302,11 @@ export async function refundCredits(
   }
   const db = getDb();
   await ensureDbUser(userId, profile);
+  const scopedKey = refundIdempotencyKey(userId, input.idempotencyKey);
   try {
     return await db.transaction(async (tx) => {
-      const existing = await findByIdempotencyKey(tx, input.idempotencyKey);
+      await lockUserRow(tx, userId);
+      const existing = await findByIdempotencyKey(tx, scopedKey);
       if (existing) {
         return {
           ok: true as const,
@@ -291,7 +324,7 @@ export async function refundCredits(
           type: 'refund',
           description: input.description,
           relatedId: input.relatedId ?? null,
-          idempotencyKey: input.idempotencyKey,
+          idempotencyKey: scopedKey,
         })
         .returning();
       return {
@@ -303,7 +336,7 @@ export async function refundCredits(
     });
   } catch (err) {
     if (isUniqueViolation(err)) {
-      const existing = await findByIdempotencyKey(db, input.idempotencyKey);
+      const existing = await findByIdempotencyKey(db, scopedKey);
       if (existing) {
         return { ok: true, balance: await getBalance(userId), transaction: existing, duplicate: true };
       }

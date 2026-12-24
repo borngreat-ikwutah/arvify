@@ -5,6 +5,8 @@ import {
   WELCOME_BONUS_AMOUNT,
   computeRefillAmount,
   dailyRefillKey,
+  refundIdempotencyKey,
+  spendIdempotencyKey,
   utcDateKey,
   welcomeBonusKey,
 } from '../src/server/credits/service';
@@ -14,6 +16,16 @@ test('idempotency keys are scoped per user', () => {
   assert.equal(welcomeBonusKey('u1'), 'welcome:u1');
   assert.equal(welcomeBonusKey('u2'), 'welcome:u2');
   assert.notEqual(welcomeBonusKey('u1'), welcomeBonusKey('u2'));
+});
+
+test('caller-supplied spend/refund keys are scoped per user and operation', () => {
+  assert.equal(spendIdempotencyKey('u1', 'job-1'), 'spend:u1:job-1');
+  assert.equal(refundIdempotencyKey('u1', 'job-1'), 'refund:u1:job-1');
+  // Same caller key from two users must not collide on the global unique column.
+  assert.notEqual(spendIdempotencyKey('u1', 'job-1'), spendIdempotencyKey('u2', 'job-1'));
+  assert.notEqual(spendIdempotencyKey('u1', 'job-1'), refundIdempotencyKey('u1', 'job-1'));
+  // A caller key mimicking a system key cannot alias it.
+  assert.notEqual(spendIdempotencyKey('u1', 'welcome:u2'), welcomeBonusKey('u2'));
 });
 
 test('daily refill key uses the UTC calendar day', () => {
