@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiAgentsEvaluateRouteImport } from './routes/api/agents/evaluate'
+import { Route as ApiConnectionsIndexRouteImport } from './routes/api/connections/index'
+import { Route as ApiConnectionsIdRouteImport } from './routes/api/connections/$id'
 import { Route as ApiCopilotChatRouteImport } from './routes/api/copilot/chat'
 import { Route as ApiCopilotGenerateReadmeRouteImport } from './routes/api/copilot/generate-readme'
 import { Route as ApiCopilotReviewPrRouteImport } from './routes/api/copilot/review-pr'
@@ -53,6 +55,16 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiAgentsEvaluateRoute = ApiAgentsEvaluateRouteImport.update({
   id: '/api/agents/evaluate',
   path: '/api/agents/evaluate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiConnectionsIndexRoute = ApiConnectionsIndexRouteImport.update({
+  id: '/api/connections/',
+  path: '/api/connections/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiConnectionsIdRoute = ApiConnectionsIdRouteImport.update({
+  id: '/api/connections/$id',
+  path: '/api/connections/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCopilotChatRoute = ApiCopilotChatRouteImport.update({
@@ -204,6 +216,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
+  '/api/connections/$id': typeof ApiConnectionsIdRoute
   '/api/copilot/chat': typeof ApiCopilotChatRoute
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
@@ -220,6 +233,7 @@ export interface FileRoutesByFullPath {
   '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
   '/api/workflows/share': typeof ApiWorkflowsShareRoute
   '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
+  '/api/connections/': typeof ApiConnectionsIndexRoute
   '/api/publish/': typeof ApiPublishIndexRoute
   '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
   '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
@@ -236,6 +250,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
+  '/api/connections/$id': typeof ApiConnectionsIdRoute
   '/api/copilot/chat': typeof ApiCopilotChatRoute
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
@@ -252,6 +267,7 @@ export interface FileRoutesByTo {
   '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
   '/api/workflows/share': typeof ApiWorkflowsShareRoute
   '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
+  '/api/connections': typeof ApiConnectionsIndexRoute
   '/api/publish': typeof ApiPublishIndexRoute
   '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
   '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
@@ -269,6 +285,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
+  '/api/connections/$id': typeof ApiConnectionsIdRoute
   '/api/copilot/chat': typeof ApiCopilotChatRoute
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
@@ -285,6 +302,7 @@ export interface FileRoutesById {
   '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
   '/api/workflows/share': typeof ApiWorkflowsShareRoute
   '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
+  '/api/connections/': typeof ApiConnectionsIndexRoute
   '/api/publish/': typeof ApiPublishIndexRoute
   '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
   '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
@@ -303,6 +321,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/health'
     | '/api/agents/evaluate'
+    | '/api/connections/$id'
     | '/api/copilot/chat'
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
@@ -319,6 +338,7 @@ export interface FileRouteTypes {
     | '/api/templates/sanitize'
     | '/api/workflows/share'
     | '/api/workflows/test-run'
+    | '/api/connections/'
     | '/api/publish/'
     | '/api/integrations/dify/fetch-apps'
     | '/api/integrations/dify/import-dsl'
@@ -335,6 +355,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/health'
     | '/api/agents/evaluate'
+    | '/api/connections/$id'
     | '/api/copilot/chat'
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
@@ -351,6 +372,7 @@ export interface FileRouteTypes {
     | '/api/templates/sanitize'
     | '/api/workflows/share'
     | '/api/workflows/test-run'
+    | '/api/connections'
     | '/api/publish'
     | '/api/integrations/dify/fetch-apps'
     | '/api/integrations/dify/import-dsl'
@@ -367,6 +389,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/health'
     | '/api/agents/evaluate'
+    | '/api/connections/$id'
     | '/api/copilot/chat'
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
@@ -383,6 +406,7 @@ export interface FileRouteTypes {
     | '/api/templates/sanitize'
     | '/api/workflows/share'
     | '/api/workflows/test-run'
+    | '/api/connections/'
     | '/api/publish/'
     | '/api/integrations/dify/fetch-apps'
     | '/api/integrations/dify/import-dsl'
@@ -400,6 +424,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAgentsEvaluateRoute: typeof ApiAgentsEvaluateRoute
+  ApiConnectionsIdRoute: typeof ApiConnectionsIdRoute
   ApiCopilotChatRoute: typeof ApiCopilotChatRoute
   ApiCopilotGenerateReadmeRoute: typeof ApiCopilotGenerateReadmeRoute
   ApiCopilotReviewPrRoute: typeof ApiCopilotReviewPrRoute
@@ -416,6 +441,7 @@ export interface RootRouteChildren {
   ApiTemplatesSanitizeRoute: typeof ApiTemplatesSanitizeRoute
   ApiWorkflowsShareRoute: typeof ApiWorkflowsShareRoute
   ApiWorkflowsTestRunRoute: typeof ApiWorkflowsTestRunRoute
+  ApiConnectionsIndexRoute: typeof ApiConnectionsIndexRoute
   ApiPublishIndexRoute: typeof ApiPublishIndexRoute
   ApiIntegrationsDifyFetchAppsRoute: typeof ApiIntegrationsDifyFetchAppsRoute
   ApiIntegrationsDifyImportDslRoute: typeof ApiIntegrationsDifyImportDslRoute
@@ -450,6 +476,20 @@ declare module '@tanstack/react-router' {
       path: '/api/agents/evaluate'
       fullPath: '/api/agents/evaluate'
       preLoaderRoute: typeof ApiAgentsEvaluateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/connections/': {
+      id: '/api/connections/'
+      path: '/api/connections'
+      fullPath: '/api/connections/'
+      preLoaderRoute: typeof ApiConnectionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/connections/$id': {
+      id: '/api/connections/$id'
+      path: '/api/connections/$id'
+      fullPath: '/api/connections/$id'
+      preLoaderRoute: typeof ApiConnectionsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/copilot/chat': {
@@ -648,6 +688,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiAgentsEvaluateRoute: ApiAgentsEvaluateRoute,
+  ApiConnectionsIdRoute: ApiConnectionsIdRoute,
   ApiCopilotChatRoute: ApiCopilotChatRoute,
   ApiCopilotGenerateReadmeRoute: ApiCopilotGenerateReadmeRoute,
   ApiCopilotReviewPrRoute: ApiCopilotReviewPrRoute,
@@ -664,6 +705,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTemplatesSanitizeRoute: ApiTemplatesSanitizeRoute,
   ApiWorkflowsShareRoute: ApiWorkflowsShareRoute,
   ApiWorkflowsTestRunRoute: ApiWorkflowsTestRunRoute,
+  ApiConnectionsIndexRoute: ApiConnectionsIndexRoute,
   ApiPublishIndexRoute: ApiPublishIndexRoute,
   ApiIntegrationsDifyFetchAppsRoute: ApiIntegrationsDifyFetchAppsRoute,
   ApiIntegrationsDifyImportDslRoute: ApiIntegrationsDifyImportDslRoute,
