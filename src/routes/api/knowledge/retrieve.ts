@@ -12,7 +12,7 @@ export const Route = createFileRoute('/api/knowledge/retrieve')({
         if (!caller) {
           return jsonResponse({ ok: false, error: 'Sign in to search this knowledge base.' }, 401);
         }
-        if (isAiRateLimited(request)) {
+        if (isAiRateLimited(request, caller.uid)) {
           return jsonResponse(
             { ok: false, errorCode: 'DAILY_LIMIT_REACHED', error: 'Too many AI requests in a short window. Please wait a minute and try again.' },
             429,

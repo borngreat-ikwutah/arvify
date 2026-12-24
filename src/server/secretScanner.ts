@@ -17,7 +17,7 @@ export interface SecretPatternRule {
   regex: RegExp;
 }
 
-const SENSITIVE_KEY_REGEX = /key|token|secret|password|authorization|bearer/i;
+const SENSITIVE_KEY_REGEX = /key|token|secret|password|passwd|pwd|credential|authorization|bearer/i;
 
 /**
  * Single extensible registry of secret & internal-network detection patterns.
@@ -48,6 +48,16 @@ export const SECRET_PATTERNS: SecretPatternRule[] = [
     type: 'Stripe Live Key',
     severity: 'high',
     regex: /\b(?:sk|rk)_live_[0-9A-Za-z]{16,}\b/g
+  },
+  {
+    type: 'Stripe Test Key',
+    severity: 'high',
+    regex: /\bsk_test_[0-9A-Za-z]{16,}\b/g
+  },
+  {
+    type: 'Anthropic API Key',
+    severity: 'high',
+    regex: /\bsk-ant-[A-Za-z0-9_-]{16,}\b/g
   },
   {
     type: 'PEM Private Key',
@@ -158,6 +168,24 @@ function matchPatternsInString(text: string): Array<{ type: string; severity: 'h
   return results;
 }
 
+/**
+ * Parse a YAML/properties-style `key: value` or `key=value` line for the
+ * text-scan sensitive-key heuristic. Surrounding quotes on the value are
+ * stripped; returns null when the line is not a key-value pair.
+ */
+function parseKeyValueLine(line: string): { key: string; value: string } | null {
+  const m = line.match(/^\s*["']?([A-Za-z0-9_.-]+)["']?\s*[:=]\s*(.*)$/);
+  if (!m) return null;
+  let value = m[2].trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+    (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+  ) {
+    value = value.slice(1, -1);
+  }
+  return { key: m[1], value };
+}
+
 function scanJsonNode(
   node: unknown,
   currentPath: string,
@@ -182,12 +210,18 @@ function scanJsonNode(
     return;
   }
 
-  if (typeof node === 'string') {
-    if (isExpressionOrSafePlaceholder(node)) {
+  // Coerce numeric/boolean leaves to string so e.g. {"password": 12345678}
+  // hits the sensitive-key rule instead of slipping through unscanned.
+  const leafText =
+    typeof node === 'string' || typeof node === 'number' || typeof node === 'boolean'
+      ? String(node)
+      : null;
+  if (leafText !== null) {
+    if (typeof node === 'string' && isExpressionOrSafePlaceholder(node)) {
       return;
     }
 
-    const patternMatches = matchPatternsInString(node);
+    const patternMatches = matchPatternsInString(leafText);
     for (const pm of patternMatches) {
       findings.push({
         ...(filePath ? { file: filePath } : {}),
@@ -209,7 +243,7 @@ function scanJsonNode(
         path: currentPath || currentKey,
         type: `Sensitive Field (${currentKey})`,
         severity: 'high',
-        preview: maskPreview(node)
+        preview: maskPreview(leafText)
       });
     }
   }
@@ -256,12 +290,14 @@ export function scanContent(content: string, filePath?: string): Finding[] {
     const lineNum = idx + 1;
     if (pemLinesCovered.has(lineNum)) return;
 
+    let lineHasHighPattern = false;
     for (const rule of SECRET_PATTERNS) {
       if (rule.type === 'PEM Private Key') continue;
       const rx = new RegExp(rule.regex.source, rule.regex.flags);
       let m: RegExpExecArray | null;
       while ((m = rx.exec(line)) !== null) {
         if (m[0]) {
+          if (rule.severity === 'high') lineHasHighPattern = true;
           findings.push({
             ...(filePath ? { file: filePath } : {}),
             path: `line ${lineNum}`,
@@ -272,6 +308,26 @@ export function scanContent(content: string, filePath?: string): Finding[] {
         }
         if (m.index === rx.lastIndex) rx.lastIndex++;
       }
+    }
+
+    // YAML/properties heuristic: a sensitive key name with a non-placeholder
+    // value is a finding even when the value matches no known format —
+    // unless a high-severity pattern already reported this line.
+    const kv = parseKeyValueLine(line);
+    if (
+      kv &&
+      !lineHasHighPattern &&
+      kv.value &&
+      !isExpressionOrSafePlaceholder(kv.value) &&
+      SENSITIVE_KEY_REGEX.test(kv.key)
+    ) {
+      findings.push({
+        ...(filePath ? { file: filePath } : {}),
+        path: `line ${lineNum}`,
+        type: `Sensitive Field (${kv.key})`,
+        severity: 'high',
+        preview: maskPreview(kv.value)
+      });
     }
   });
 
@@ -325,6 +381,15 @@ function redactJsonNode(
     return text;
   }
 
+  if (
+    (typeof node === 'number' || typeof node === 'boolean') &&
+    currentKey &&
+    SENSITIVE_KEY_REGEX.test(currentKey)
+  ) {
+    counter.count++;
+    return '[REDACTED]';
+  }
+
   return node;
 }
 
@@ -342,9 +407,31 @@ export function redactContent(content: string): { content: string; redactions: n
   }
 
   const { text, count } = redactPatternsInString(content);
+  let redactions = count;
+  // Mirror the scan heuristic: redact the value of sensitive `key: value`
+  // lines that no known pattern caught. Pattern-redacted values now read
+  // [REDACTED] and are skipped as safe placeholders, so nothing double-counts.
+  const redactedText = text
+    .split(/\r?\n/)
+    .map((line) => {
+      const kv = parseKeyValueLine(line);
+      if (
+        !kv ||
+        !kv.value ||
+        isExpressionOrSafePlaceholder(kv.value) ||
+        !SENSITIVE_KEY_REGEX.test(kv.key)
+      ) {
+        return line;
+      }
+      const prefix = line.match(/^\s*["']?[A-Za-z0-9_.-]+["']?\s*[:=]\s*/)?.[0];
+      if (!prefix) return line;
+      redactions++;
+      return `${prefix}[REDACTED]`;
+    })
+    .join('\n');
   return {
-    content: text,
-    redactions: count
+    content: redactedText,
+    redactions
   };
 }
 

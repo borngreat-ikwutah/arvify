@@ -242,18 +242,32 @@ export function classifyGeminiError(err: unknown): {
   };
 }
 
-const aiIpRateLimits = new Map<string, number[]>();
+const aiRateLimits = new Map<string, number[]>();
 
-export function isAiRateLimited(request: Request): boolean {
-  const ip = clientIp(request);
+/**
+ * AI rate limit (30/min). Callers that already verified a Firebase token
+ * pass `caller.uid` so the bucket is per-user and cannot be spoofed or
+ * shared via a NAT'd IP; the client-IP bucket remains the fallback for
+ * unauthenticated legacy callers.
+ */
+export function isAiRateLimited(request: Request, uid?: string): boolean {
+  const key = uid ? `user:${uid}` : `ip:${clientIp(request)}`;
   const now = Date.now();
   const cutoff = now - 60_000;
-  const recent = (aiIpRateLimits.get(ip) || []).filter((ts) => ts > cutoff);
+  // Bound growth: only sweep stale keys when the map gets large.
+  if (aiRateLimits.size > 1000) {
+    for (const [k, stamps] of aiRateLimits) {
+      const fresh = stamps.filter((ts) => ts > cutoff);
+      if (fresh.length === 0) aiRateLimits.delete(k);
+      else aiRateLimits.set(k, fresh);
+    }
+  }
+  const recent = (aiRateLimits.get(key) || []).filter((ts) => ts > cutoff);
   if (recent.length >= 30) {
-    aiIpRateLimits.set(ip, recent);
+    aiRateLimits.set(key, recent);
     return true;
   }
   recent.push(now);
-  aiIpRateLimits.set(ip, recent);
+  aiRateLimits.set(key, recent);
   return false;
 }

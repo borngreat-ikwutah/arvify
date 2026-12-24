@@ -22,7 +22,7 @@ export const Route = createFileRoute('/api/copilot/generate-readme')({
             401,
           );
         }
-        if (isAiRateLimited(request)) {
+        if (isAiRateLimited(request, caller.uid)) {
           return jsonResponse(
             {
               ok: false,
