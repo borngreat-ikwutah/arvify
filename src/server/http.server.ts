@@ -15,6 +15,14 @@ const publishRateLimits = new Map<string, number[]>();
 export function isRateLimited(userKey: string): boolean {
   const now = Date.now();
   const cutoff = now - 60_000;
+  // Bound growth: only sweep stale keys when the map gets large.
+  if (publishRateLimits.size > 1000) {
+    for (const [key, stamps] of publishRateLimits) {
+      const fresh = stamps.filter((ts) => ts > cutoff);
+      if (fresh.length === 0) publishRateLimits.delete(key);
+      else publishRateLimits.set(key, fresh);
+    }
+  }
   const recent = (publishRateLimits.get(userKey) || []).filter((ts) => ts > cutoff);
   if (recent.length >= 10) {
     publishRateLimits.set(userKey, recent);
@@ -25,15 +33,93 @@ export function isRateLimited(userKey: string): boolean {
   return false;
 }
 
+function parseIpv4(hostname: string): number[] | null {
+  const parts = hostname.split('.');
+  if (parts.length !== 4) return null;
+  const octets = parts.map((part) => (/^\d+$/.test(part) ? Number(part) : NaN));
+  return octets.every((octet) => octet >= 0 && octet <= 255) ? octets : null;
+}
+
+function parseIpv6(hostname: string): number[] | null {
+  // Expand an embedded IPv4 tail (::ffff:127.0.0.1) into two hextets.
+  let addr = hostname;
+  const ipv4Tail = addr.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (ipv4Tail) {
+    const octets = parseIpv4(ipv4Tail[1]);
+    if (!octets) return null;
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    // Head ends with ':' (or '::'), e.g. '::ffff:' + '127.0.0.1'.
+    addr = `${hostname.slice(0, ipv4Tail.index)}${hi}:${lo}`;
+  }
+  const halves = addr.split('::');
+  if (halves.length > 2) return null;
+  const parseHextets = (side: string): number[] | null => {
+    if (side === '') return [];
+    const values = side.split(':').map((h) => (/^[0-9a-f]{1,4}$/.test(h) ? parseInt(h, 16) : NaN));
+    return values.every((v) => !Number.isNaN(v)) ? values : null;
+  };
+  const left = parseHextets(halves[0]);
+  const right = halves.length === 2 ? parseHextets(halves[1]) : [];
+  if (left === null || right === null) return null;
+  if (halves.length === 1) return left.length === 8 ? left : null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 1) return null;
+  return [...left, ...Array<number>(missing).fill(0), ...right];
+}
+
+function isPrivateIpv4([a, b]: number[]): boolean {
+  return (
+    a === 0 || // 0.0.0.0/8 "this host"
+    a === 10 || // 10.0.0.0/8 private
+    a === 127 || // 127.0.0.0/8 loopback
+    (a === 172 && b >= 16 && b <= 31) || // 172.16.0.0/12 private
+    (a === 192 && b === 168) || // 192.168.0.0/16 private
+    (a === 169 && b === 254) || // 169.254.0.0/16 link-local
+    (a === 100 && b >= 64 && b <= 127) // 100.64.0.0/10 CGNAT
+  );
+}
+
+function isPrivateIpv6(hextets: number[]): boolean {
+  if (hextets.every((h) => h === 0)) return true; // :: unspecified
+  if (hextets.slice(0, 7).every((h) => h === 0) && hextets[7] === 1) return true; // ::1 loopback
+  // IPv4-mapped ::ffff:a.b.c.d — the WHATWG parser rewrites the tail to hextets.
+  if (hextets.slice(0, 5).every((h) => h === 0) && hextets[5] === 0xffff) {
+    return isPrivateIpv4([hextets[6] >> 8, hextets[6] & 0xff, hextets[7] >> 8, hextets[7] & 0xff]);
+  }
+  const first = hextets[0];
+  return (
+    (first >> 6) === 0b1111111010 || // fe80::/10 link-local (fe80–febf)
+    (first >> 9) === 0b1111110 // fc00::/7 unique-local (fc00–fdff)
+  );
+}
+
 export function isBlockedUrl(urlString: string): { blocked: boolean; reason?: string } {
   try {
     const parsed = new URL(urlString);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return { blocked: true, reason: 'Invalid protocol. Only HTTP and HTTPS are permitted.' };
     }
-    const hostname = parsed.hostname.toLowerCase();
+    // WHATWG URL keeps IPv6 brackets in hostname and normalizes odd IPv4 forms
+    // (e.g. 2130706433, 0x7f000001) to dotted decimal, so literal checks suffice.
+    const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
     if (hostname === '169.254.169.254' || hostname === 'metadata.google.internal') {
       return { blocked: true, reason: 'Access to cloud instance metadata is prohibited.' };
+    }
+    if (hostname === 'localhost' || hostname.endsWith('.localhost')) {
+      return { blocked: true, reason: 'Access to localhost is prohibited.' };
+    }
+    // Literal-host checks only: no DNS resolution, so a public name resolving to a
+    // private address (DNS rebinding) is not caught here — enforce at fetch time.
+    const ipv4 = parseIpv4(hostname);
+    if (ipv4 && isPrivateIpv4(ipv4)) {
+      return { blocked: true, reason: 'Access to private or internal IP addresses is prohibited.' };
+    }
+    if (hostname.includes(':')) {
+      const ipv6 = parseIpv6(hostname);
+      if (ipv6 && isPrivateIpv6(ipv6)) {
+        return { blocked: true, reason: 'Access to private or internal IP addresses is prohibited.' };
+      }
     }
     return { blocked: false };
   } catch {

@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist .output server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/platformAdapters.test.ts"
+    "test": "tsx --test tests/platformAdapters.test.ts tests/httpServer.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",
