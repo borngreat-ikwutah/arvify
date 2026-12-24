@@ -1,6 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
-import { isBlockedUrl, isRateLimited, jsonResponse } from '@/server/http.server';
+import {
+  createCorrelationId,
+  isBlockedUrl,
+  isRateLimited,
+  jsonResponse,
+  logServerError,
+} from '@/server/http.server';
 
 type WorkflowNode = {
   id?: string;
@@ -111,23 +117,28 @@ export const Route = createFileRoute('/api/integrations/n8n/deploy-workflow')({
             });
           }
 
-          const errText = await response.text();
+          const correlationId = createCorrelationId();
+          console.error(`[${correlationId}] n8n deploy-workflow: upstream HTTP ${response.status}`);
           return jsonResponse(
             {
               ok: false,
               status: 'error',
               latencyMs,
-              error: `n8n returned HTTP ${response.status}: ${errText || response.statusText}`,
+              error: 'The upstream service returned an error. Please try again.',
+              correlationId,
             },
             response.status,
           );
         } catch (err) {
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'n8n deploy-workflow', err);
           return jsonResponse(
             {
               ok: false,
               status: 'error',
               latencyMs: Math.round(performance.now() - startTime),
-              error: `Failed to deploy to n8n: ${err instanceof Error ? err.message : 'Host unreachable'}`,
+              error: 'Could not reach the n8n instance. Please check the URL and try again.',
+              correlationId,
             },
             502,
           );

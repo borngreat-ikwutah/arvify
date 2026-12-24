@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isBlockedUrl, isPlaceholderServerKey, isRateLimited } from '../src/server/http.server';
+import {
+  createCorrelationId,
+  isBlockedUrl,
+  isPlaceholderServerKey,
+  isRateLimited,
+} from '../src/server/http.server';
 
 const blockedUrls = [
   // localhost (incl. subdomains and trailing dot)
@@ -109,6 +114,15 @@ test('isPlaceholderServerKey rejects short, demo, sample, and placeholder env ke
   assert.equal(isPlaceholderServerKey('my_SAMPLE_key_123'), true);
   assert.equal(isPlaceholderServerKey('x-placeholder-x'), true);
   assert.equal(isPlaceholderServerKey('real_long_api_key_value_9876543210'), false);
+});
+
+test('createCorrelationId returns unique uuid-shaped ids', () => {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const a = createCorrelationId();
+  const b = createCorrelationId();
+  assert.match(a, uuid);
+  assert.match(b, uuid);
+  assert.notEqual(a, b);
 });
 
 test('isRateLimited allows 10 requests per key per minute and blocks the 11th', () => {

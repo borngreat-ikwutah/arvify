@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { scanContent, type Finding } from '@/server/secretScanner';
 import { adminDb, verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
-import { isRateLimited, jsonResponse } from '@/server/http.server';
+import { createCorrelationId, isRateLimited, jsonResponse, logServerError } from '@/server/http.server';
 
 type DocData = Record<string, unknown>;
 
@@ -182,10 +182,13 @@ export const Route = createFileRoute('/api/publish/')({
             findings,
           });
         } catch (err) {
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'publish/index', err);
           return jsonResponse(
             {
               ok: false,
-              error: `Publish verification failed: ${err instanceof Error ? err.message : 'Internal server error'}`,
+              error: 'Publish verification failed. Please try again.',
+              correlationId,
             },
             500,
           );

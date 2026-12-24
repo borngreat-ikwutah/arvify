@@ -1,6 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
-import { isBlockedUrl, isRateLimited, jsonResponse } from '@/server/http.server';
+import {
+  createCorrelationId,
+  isBlockedUrl,
+  isRateLimited,
+  jsonResponse,
+  logServerError,
+} from '@/server/http.server';
 
 export const Route = createFileRoute('/api/integrations/dify/import-dsl')({
   server: {
@@ -41,9 +47,14 @@ export const Route = createFileRoute('/api/integrations/dify/import-dsl')({
             body: JSON.stringify({ mode: 'yaml-content', yaml_content: yamlContent }),
           });
           if (!importRes.ok) {
-            const errText = await importRes.text();
+            const correlationId = createCorrelationId();
+            console.error(`[${correlationId}] dify import-dsl: upstream HTTP ${importRes.status}`);
             return jsonResponse(
-              { ok: false, error: `Dify import failed: ${errText || importRes.statusText}` },
+              {
+                ok: false,
+                error: 'The upstream service returned an error. Please try again.',
+                correlationId,
+              },
               importRes.status,
             );
           }
@@ -76,10 +87,13 @@ export const Route = createFileRoute('/api/integrations/dify/import-dsl')({
 
           return jsonResponse({ ok: true, appId: result.app_id, status: result.status, result });
         } catch (err) {
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'dify import-dsl', err);
           return jsonResponse(
             {
               ok: false,
-              error: `Failed to push DSL to Dify: ${err instanceof Error ? err.message : 'Unknown error'}`,
+              error: 'Could not reach the Dify instance. Please check the URL and try again.',
+              correlationId,
             },
             502,
           );

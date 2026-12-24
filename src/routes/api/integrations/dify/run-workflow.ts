@@ -1,6 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
-import { isBlockedUrl, isRateLimited, jsonResponse } from '@/server/http.server';
+import {
+  createCorrelationId,
+  isBlockedUrl,
+  isRateLimited,
+  jsonResponse,
+  logServerError,
+} from '@/server/http.server';
 
 export const Route = createFileRoute('/api/integrations/dify/run-workflow')({
   server: {
@@ -60,23 +66,28 @@ export const Route = createFileRoute('/api/integrations/dify/run-workflow')({
             });
           }
 
-          const errText = await response.text();
+          const correlationId = createCorrelationId();
+          console.error(`[${correlationId}] dify run-workflow: upstream HTTP ${response.status}`);
           return jsonResponse(
             {
               ok: false,
               status: 'error',
               latencyMs,
-              error: `Dify workflow run HTTP ${response.status}: ${errText || response.statusText}`,
+              error: 'The upstream service returned an error. Please try again.',
+              correlationId,
             },
             response.status,
           );
         } catch (err) {
+          const correlationId = createCorrelationId();
+          logServerError(correlationId, 'dify run-workflow', err);
           return jsonResponse(
             {
               ok: false,
               status: 'error',
               latencyMs: Math.round(performance.now() - startTime),
-              error: `Failed to execute Dify workflow: ${err instanceof Error ? err.message : 'Host unreachable'}`,
+              error: 'Could not reach the Dify instance. Please check the URL and try again.',
+              correlationId,
             },
             502,
           );
