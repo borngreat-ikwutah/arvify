@@ -1,10 +1,18 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { isBlockedUrl, jsonResponse } from '@/server/http.server';
+import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
+import { isBlockedUrl, isRateLimited, jsonResponse } from '@/server/http.server';
 
 export const Route = createFileRoute('/api/integrations/dify/run-workflow')({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const caller = await verifyFirebaseBearerToken(request);
+        if (!caller) {
+          return jsonResponse({ ok: false, error: 'Sign in to use integrations.' }, 401);
+        }
+        if (isRateLimited(caller.uid)) {
+          return jsonResponse({ ok: false, error: 'Too many requests. Please wait a moment and try again.' }, 429);
+        }
         const body: Record<string, unknown> = await request.json().catch(() => ({}));
         const instanceUrl = typeof body.instanceUrl === 'string' ? body.instanceUrl : undefined;
         const apiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
@@ -22,6 +30,7 @@ export const Route = createFileRoute('/api/integrations/dify/run-workflow')({
         const startTime = performance.now();
         try {
           const response = await fetch(`${cleanUrl}/v1/workflows/run`, {
+            redirect: 'error',
             method: 'POST',
             headers: {
               Authorization: `Bearer ${apiKey.trim()}`,

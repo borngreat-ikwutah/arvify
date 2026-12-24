@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { isBlockedUrl, jsonResponse } from '@/server/http.server';
+import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
+import { isBlockedUrl, isRateLimited, jsonResponse } from '@/server/http.server';
 
 type WorkflowNode = {
   id?: string;
@@ -18,6 +19,13 @@ export const Route = createFileRoute('/api/integrations/n8n/deploy-workflow')({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        const caller = await verifyFirebaseBearerToken(request);
+        if (!caller) {
+          return jsonResponse({ ok: false, error: 'Sign in to use integrations.' }, 401);
+        }
+        if (isRateLimited(caller.uid)) {
+          return jsonResponse({ ok: false, error: 'Too many requests. Please wait a moment and try again.' }, 429);
+        }
         const body: Record<string, unknown> = await request.json().catch(() => ({}));
         const instanceUrl = typeof body.instanceUrl === 'string' ? body.instanceUrl : undefined;
         const apiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
@@ -55,10 +63,11 @@ export const Route = createFileRoute('/api/integrations/n8n/deploy-workflow')({
 
           const isUpdate = Boolean(body.n8nWorkflowId);
           const targetUrl = isUpdate
-            ? `${cleanUrl}/api/v1/workflows/${String(body.n8nWorkflowId)}`
+            ? `${cleanUrl}/api/v1/workflows/${encodeURIComponent(String(body.n8nWorkflowId))}`
             : `${cleanUrl}/api/v1/workflows`;
 
           const response = await fetch(targetUrl, {
+            redirect: 'error',
             method: isUpdate ? 'PATCH' : 'POST',
             headers: {
               'X-N8N-API-KEY': apiKey,
@@ -79,7 +88,8 @@ export const Route = createFileRoute('/api/integrations/n8n/deploy-workflow')({
 
             if (body.activate && createdId) {
               try {
-                await fetch(`${cleanUrl}/api/v1/workflows/${String(createdId)}/activate`, {
+                await fetch(`${cleanUrl}/api/v1/workflows/${encodeURIComponent(String(createdId))}/activate`, {
+                  redirect: 'error',
                   method: 'POST',
                   headers: { 'X-N8N-API-KEY': apiKey },
                 });
@@ -93,7 +103,7 @@ export const Route = createFileRoute('/api/integrations/n8n/deploy-workflow')({
               status: 'success',
               n8nWorkflowId: createdId,
               instanceUrl: cleanUrl,
-              workflowUrl: `${cleanUrl}/workflow/${String(createdId)}`,
+              workflowUrl: `${cleanUrl}/workflow/${encodeURIComponent(String(createdId))}`,
               latencyMs,
               message: isUpdate
                 ? `Updated workflow "${workflow.name}" in n8n`
