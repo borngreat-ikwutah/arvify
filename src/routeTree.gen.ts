@@ -15,6 +15,9 @@ import { Route as ApiAgentsEvaluateRouteImport } from './routes/api/agents/evalu
 import { Route as ApiCopilotChatRouteImport } from './routes/api/copilot/chat'
 import { Route as ApiCopilotGenerateReadmeRouteImport } from './routes/api/copilot/generate-readme'
 import { Route as ApiCopilotReviewPrRouteImport } from './routes/api/copilot/review-pr'
+import { Route as ApiCreditsBalanceRouteImport } from './routes/api/credits/balance'
+import { Route as ApiCreditsSpendRouteImport } from './routes/api/credits/spend'
+import { Route as ApiCreditsTransactionsRouteImport } from './routes/api/credits/transactions'
 import { Route as ApiIntegrationsStatusRouteImport } from './routes/api/integrations/status'
 import { Route as ApiInvitesAcceptRouteImport } from './routes/api/invites/accept'
 import { Route as ApiInvitesPendingRouteImport } from './routes/api/invites/pending'
@@ -66,6 +69,21 @@ const ApiCopilotGenerateReadmeRoute =
 const ApiCopilotReviewPrRoute = ApiCopilotReviewPrRouteImport.update({
   id: '/api/copilot/review-pr',
   path: '/api/copilot/review-pr',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCreditsBalanceRoute = ApiCreditsBalanceRouteImport.update({
+  id: '/api/credits/balance',
+  path: '/api/credits/balance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCreditsSpendRoute = ApiCreditsSpendRouteImport.update({
+  id: '/api/credits/spend',
+  path: '/api/credits/spend',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCreditsTransactionsRoute = ApiCreditsTransactionsRouteImport.update({
+  id: '/api/credits/transactions',
+  path: '/api/credits/transactions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiIntegrationsStatusRoute = ApiIntegrationsStatusRouteImport.update({
@@ -189,6 +207,9 @@ export interface FileRoutesByFullPath {
   '/api/copilot/chat': typeof ApiCopilotChatRoute
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
+  '/api/credits/balance': typeof ApiCreditsBalanceRoute
+  '/api/credits/spend': typeof ApiCreditsSpendRoute
+  '/api/credits/transactions': typeof ApiCreditsTransactionsRoute
   '/api/integrations/status': typeof ApiIntegrationsStatusRoute
   '/api/invites/accept': typeof ApiInvitesAcceptRoute
   '/api/invites/pending': typeof ApiInvitesPendingRoute
@@ -218,6 +239,9 @@ export interface FileRoutesByTo {
   '/api/copilot/chat': typeof ApiCopilotChatRoute
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
+  '/api/credits/balance': typeof ApiCreditsBalanceRoute
+  '/api/credits/spend': typeof ApiCreditsSpendRoute
+  '/api/credits/transactions': typeof ApiCreditsTransactionsRoute
   '/api/integrations/status': typeof ApiIntegrationsStatusRoute
   '/api/invites/accept': typeof ApiInvitesAcceptRoute
   '/api/invites/pending': typeof ApiInvitesPendingRoute
@@ -248,6 +272,9 @@ export interface FileRoutesById {
   '/api/copilot/chat': typeof ApiCopilotChatRoute
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
+  '/api/credits/balance': typeof ApiCreditsBalanceRoute
+  '/api/credits/spend': typeof ApiCreditsSpendRoute
+  '/api/credits/transactions': typeof ApiCreditsTransactionsRoute
   '/api/integrations/status': typeof ApiIntegrationsStatusRoute
   '/api/invites/accept': typeof ApiInvitesAcceptRoute
   '/api/invites/pending': typeof ApiInvitesPendingRoute
@@ -279,6 +306,9 @@ export interface FileRouteTypes {
     | '/api/copilot/chat'
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
+    | '/api/credits/balance'
+    | '/api/credits/spend'
+    | '/api/credits/transactions'
     | '/api/integrations/status'
     | '/api/invites/accept'
     | '/api/invites/pending'
@@ -308,6 +338,9 @@ export interface FileRouteTypes {
     | '/api/copilot/chat'
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
+    | '/api/credits/balance'
+    | '/api/credits/spend'
+    | '/api/credits/transactions'
     | '/api/integrations/status'
     | '/api/invites/accept'
     | '/api/invites/pending'
@@ -337,6 +370,9 @@ export interface FileRouteTypes {
     | '/api/copilot/chat'
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
+    | '/api/credits/balance'
+    | '/api/credits/spend'
+    | '/api/credits/transactions'
     | '/api/integrations/status'
     | '/api/invites/accept'
     | '/api/invites/pending'
@@ -367,6 +403,9 @@ export interface RootRouteChildren {
   ApiCopilotChatRoute: typeof ApiCopilotChatRoute
   ApiCopilotGenerateReadmeRoute: typeof ApiCopilotGenerateReadmeRoute
   ApiCopilotReviewPrRoute: typeof ApiCopilotReviewPrRoute
+  ApiCreditsBalanceRoute: typeof ApiCreditsBalanceRoute
+  ApiCreditsSpendRoute: typeof ApiCreditsSpendRoute
+  ApiCreditsTransactionsRoute: typeof ApiCreditsTransactionsRoute
   ApiIntegrationsStatusRoute: typeof ApiIntegrationsStatusRoute
   ApiInvitesAcceptRoute: typeof ApiInvitesAcceptRoute
   ApiInvitesPendingRoute: typeof ApiInvitesPendingRoute
@@ -432,6 +471,27 @@ declare module '@tanstack/react-router' {
       path: '/api/copilot/review-pr'
       fullPath: '/api/copilot/review-pr'
       preLoaderRoute: typeof ApiCopilotReviewPrRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/credits/balance': {
+      id: '/api/credits/balance'
+      path: '/api/credits/balance'
+      fullPath: '/api/credits/balance'
+      preLoaderRoute: typeof ApiCreditsBalanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/credits/spend': {
+      id: '/api/credits/spend'
+      path: '/api/credits/spend'
+      fullPath: '/api/credits/spend'
+      preLoaderRoute: typeof ApiCreditsSpendRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/credits/transactions': {
+      id: '/api/credits/transactions'
+      path: '/api/credits/transactions'
+      fullPath: '/api/credits/transactions'
+      preLoaderRoute: typeof ApiCreditsTransactionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/integrations/status': {
@@ -591,6 +651,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCopilotChatRoute: ApiCopilotChatRoute,
   ApiCopilotGenerateReadmeRoute: ApiCopilotGenerateReadmeRoute,
   ApiCopilotReviewPrRoute: ApiCopilotReviewPrRoute,
+  ApiCreditsBalanceRoute: ApiCreditsBalanceRoute,
+  ApiCreditsSpendRoute: ApiCreditsSpendRoute,
+  ApiCreditsTransactionsRoute: ApiCreditsTransactionsRoute,
   ApiIntegrationsStatusRoute: ApiIntegrationsStatusRoute,
   ApiInvitesAcceptRoute: ApiInvitesAcceptRoute,
   ApiInvitesPendingRoute: ApiInvitesPendingRoute,
