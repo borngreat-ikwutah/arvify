@@ -85,33 +85,41 @@ export const Route = createFileRoute('/api/publish/')({
               : undefined) || commitsSnap.docs[0];
 
           const filesToScan: Array<{ path: string; content: string }> = [];
+          const coveredPaths = new Set<string>();
+          const coveredShas = new Set<string>();
+          const addFile = (path: string, content: string) => {
+            coveredPaths.add(path);
+            filesToScan.push({ path, content });
+          };
+
           if (headCommitDoc) {
             const commitData = (headCommitDoc.data() || {}) as DocData;
             const fileIndex = obj(commitData.fileIndex ?? commitData.tree);
             for (const [fPath, metaRaw] of Object.entries(fileIndex)) {
               const meta = obj(metaRaw);
-              filesToScan.push({
-                path: str(meta.path) || fPath,
-                content:
-                  typeof meta.content === 'string'
-                    ? meta.content
-                    : (blobsBySha.get(str(meta.sha)) ?? ''),
-              });
+              const sha = str(meta.sha);
+              if (sha) coveredShas.add(sha);
+              addFile(
+                str(meta.path) || fPath,
+                typeof meta.content === 'string' ? meta.content : (blobsBySha.get(sha) ?? ''),
+              );
             }
-          } else if (wsData.files && typeof wsData.files === 'object') {
+          }
+
+          // The live working tree and every blob stay readable once the
+          // workspace is public, so scan all of them — not just head-commit files.
+          if (wsData.files && typeof wsData.files === 'object') {
             for (const [fPath, fileRaw] of Object.entries(obj(wsData.files))) {
               const fileObj = obj(fileRaw);
-              filesToScan.push({
-                path: str(fileObj.path) || fPath,
-                content: str(fileObj.content),
-              });
+              const path = str(fileObj.path) || fPath;
+              if (!coveredPaths.has(path)) addFile(path, str(fileObj.content));
             }
-          } else if (blobsSnap.size > 0) {
-            blobsSnap.forEach((bDoc) => {
-              const bData = (bDoc.data() || {}) as DocData;
-              filesToScan.push({ path: `blobs/${bDoc.id}`, content: str(bData.content) });
-            });
           }
+          blobsSnap.forEach((bDoc) => {
+            const bData = (bDoc.data() || {}) as DocData;
+            const sha = str(bData.sha) || bDoc.id;
+            if (!coveredShas.has(sha)) addFile(`blobs/${bDoc.id}`, str(bData.content));
+          });
 
           if (
             typeof wsData.readme === 'string' &&
@@ -132,13 +140,39 @@ export const Route = createFileRoute('/api/publish/')({
           }
 
           const now = new Date().toISOString();
-          await wsRef.update({
-            visibility: requestedVisibility,
-            isPublic: requestedVisibility === 'public',
-            publishedAt: now,
-            publishedBy: caller.uid,
-            updatedAt: now,
-          });
+          // Re-verify existence and role inside the transaction so a member
+          // revoked between the check above and the write cannot publish (TOCTOU).
+          const txOutcome = await adminDb
+            .runTransaction(async (tx) => {
+              const freshSnap = await tx.get(wsRef);
+              if (!freshSnap.exists) throw new Error('Workspace not found.');
+              const freshData = (freshSnap.data() || {}) as DocData;
+              let canPublish = freshData.ownerId === caller.uid;
+              if (!canPublish) {
+                const memSnap = await tx.get(wsRef.collection('members').doc(caller.uid));
+                const role = memSnap.exists ? memSnap.data()?.role : undefined;
+                canPublish = role === 'owner' || role === 'maintainer';
+              }
+              if (!canPublish) throw new Error('FORBIDDEN');
+              tx.update(wsRef, {
+                visibility: requestedVisibility,
+                isPublic: requestedVisibility === 'public',
+                publishedAt: now,
+                publishedBy: caller.uid,
+                updatedAt: now,
+              });
+              return 'published' as const;
+            })
+            .catch((err: unknown) => {
+              if (err instanceof Error && err.message === 'FORBIDDEN') return 'forbidden' as const;
+              throw err;
+            });
+          if (txOutcome === 'forbidden') {
+            return jsonResponse(
+              { ok: false, error: 'Only workspace owners or maintainers may publish this repository.' },
+              403,
+            );
+          }
 
           return jsonResponse({
             ok: true,
