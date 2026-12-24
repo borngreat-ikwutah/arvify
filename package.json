@@ -9,8 +9,9 @@
     "start": "node .output/server/index.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist .output server.js",
+    "db:generate": "drizzle-kit generate",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/platformAdapters.test.ts tests/httpServer.test.ts tests/secretScanner.test.ts"
+    "test": "tsx --test tests/platformAdapters.test.ts tests/httpServer.test.ts tests/secretScanner.test.ts tests/dbSchema.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",
@@ -21,12 +22,14 @@
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
+    "drizzle-orm": "^0.45.4",
     "firebase": "^13.1.0",
     "firebase-admin": "^14.5.1",
     "js-yaml": "^5.5.0",
     "jszip": "^3.10.2",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "postgres": "^4.3.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "three": "^0.187.0",
@@ -37,6 +40,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
+    "drizzle-kit": "^0.31.11",
     "esbuild": "^0.25.0",
     "nitro": "^3.0.261221-rc",
     "tailwindcss": "^4.3.3",
