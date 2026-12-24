@@ -50,7 +50,9 @@ export const Route = createFileRoute('/api/workflows/share')({
           const wfRef = adminDb.collection('workflows').doc(incomingWf.id);
           const existingSnap = await wfRef.get();
           const existingData = (existingSnap.exists ? existingSnap.data() : null) as DocData | null;
-          const targetWsId = str(incomingWf.workspaceId || existingData?.workspaceId).trim();
+          // The stored workspace is authoritative; the client value only applies
+          // when this call creates a new workflow doc.
+          const targetWsId = str(existingData?.workspaceId || incomingWf.workspaceId).trim();
 
           let isAuthorized = !existingData || existingData.ownerId === caller.uid;
           if (!isAuthorized && targetWsId && targetWsId !== 'default') {
@@ -62,7 +64,9 @@ export const Route = createFileRoute('/api/workflows/share')({
             const role = memSnap.exists ? memSnap.data()?.role : undefined;
             if (wsSnap.exists && wsSnap.data()?.ownerId === caller.uid) {
               isAuthorized = true;
-            } else if (role === 'owner' || role === 'maintainer' || role === 'write') {
+            } else if (role === 'owner' || role === 'maintainer') {
+              // Sharing changes match publish: write-role members cannot
+              // change visibility on workflows they do not own.
               isAuthorized = true;
             }
           }
@@ -102,18 +106,51 @@ export const Route = createFileRoute('/api/workflows/share')({
           }
 
           const now = new Date().toISOString();
-          const payload = stripUndefinedDeepServer({
-            ...candidateWorkflow,
-            id: incomingWf.id,
-            name: incomingWf.name,
-            ownerId: existingData?.ownerId || caller.uid,
-            ownerName: str(incomingWf.ownerName) || str(existingData?.ownerName) || caller.name || 'Arvify Builder',
-            visibility,
-            isPublic: visibility === 'public',
-            updatedAt: now,
-          });
+          // Re-read and re-verify authorization inside the transaction so a
+          // member revoked during the scan above cannot still publish (TOCTOU).
+          const txResult = await adminDb
+            .runTransaction(async (tx) => {
+              const freshSnap = await tx.get(wfRef);
+              const freshData = freshSnap.exists ? (freshSnap.data() as DocData) : null;
 
-          await wfRef.set(payload);
+              let canShare = !freshData || freshData.ownerId === caller.uid;
+              if (!canShare && targetWsId && targetWsId !== 'default') {
+                const wsRef = adminDb.collection('workspaces').doc(targetWsId);
+                const wsSnap = await tx.get(wsRef);
+                if (wsSnap.exists && wsSnap.data()?.ownerId === caller.uid) {
+                  canShare = true;
+                } else {
+                  const memSnap = await tx.get(wsRef.collection('members').doc(caller.uid));
+                  const role = memSnap.exists ? memSnap.data()?.role : undefined;
+                  canShare = role === 'owner' || role === 'maintainer';
+                }
+              }
+              if (!canShare) throw new Error('FORBIDDEN');
+
+              const payload = stripUndefinedDeepServer({
+                ...candidateWorkflow,
+                id: incomingWf.id,
+                name: incomingWf.name,
+                ownerId: freshData?.ownerId || caller.uid,
+                ownerName: str(incomingWf.ownerName) || str(freshData?.ownerName) || caller.name || 'Arvify Builder',
+                visibility,
+                isPublic: visibility === 'public',
+                updatedAt: now,
+              });
+              tx.set(wfRef, payload);
+              return { payload };
+            })
+            .catch((err: unknown) => {
+              if (err instanceof Error && err.message === 'FORBIDDEN') return null;
+              throw err;
+            });
+          if (!txResult) {
+            return jsonResponse(
+              { ok: false, error: 'You do not have permission to change sharing settings for this workflow.' },
+              403,
+            );
+          }
+          const payload = txResult.payload;
 
           if (targetWsId && targetWsId !== 'default') {
             try {
