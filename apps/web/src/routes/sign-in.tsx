@@ -1,9 +1,11 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
+import { landingHead } from '@/features/landing/routeMeta';
 import { SignInPage } from '@/features/auth/SignInPage';
 import { getCurrentUserOnce, sanitizeRedirect } from '@/features/auth/authSession';
 
 export const Route = createFileRoute('/sign-in')({
   ssr: false,
+  head: () => landingHead('Sign in · Arvify', 'Sign in to sync your autoships, workflows, and assistants across devices.'),
   validateSearch: (search: Record<string, unknown>) => ({
     redirect: sanitizeRedirect(search.redirect, '/app'),
   }),
