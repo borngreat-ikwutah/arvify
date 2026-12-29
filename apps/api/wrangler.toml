@@ -12,14 +12,14 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "arvify-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "98e9fc95-4e0f-4c6b-91b6-08a9213b7d79"
 migrations_dir = "db/migrations"
 
 # Non-secret vars. Update the URLs after the first deploy prints the
 # workers.dev hostnames, and set WEB_ORIGIN to the deployed web origin.
 [vars]
-BETTER_AUTH_URL = "https://arvify-api.<account-subdomain>.workers.dev"
-WEB_ORIGIN = "https://arvify-web.<account-subdomain>.workers.dev"
+BETTER_AUTH_URL = "https://arvify-api.arvify.workers.dev"
+WEB_ORIGIN = "https://arvify-web.arvify.workers.dev"
 
 # Secrets — set as GitHub Actions secrets for CI deploys, or locally with:
 #   bunx wrangler secret put BETTER_AUTH_SECRET
