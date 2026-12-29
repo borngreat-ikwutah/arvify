@@ -45,7 +45,7 @@ export function WaitlistPage() {
   return (
     <div className="arvify-landing-canvas min-h-screen">
       <header className="mx-auto flex w-full max-w-[1200px] items-center justify-between px-4 py-4 sm:px-6">
-        <Link to="/" preload="intent" aria-label="Arvify home" className="inline-flex min-h-[44px] items-center">
+        <Link to="/waitlist" preload="intent" aria-label="Arvify home" className="inline-flex min-h-[44px] items-center">
           <ArvifyLogo />
         </Link>
 
@@ -73,7 +73,7 @@ export function WaitlistPage() {
                 invite is ready.
               </p>
               <Link
-                to="/"
+                to="/waitlist"
                 preload="intent"
                 className="arvify-landing-btn-primary mt-6 inline-flex min-h-[48px] items-center px-6 text-[15px] font-semibold"
               >

@@ -1,14 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { landingHead } from '@/features/landing/routeMeta';
-import { WaitlistPage } from '@/features/waitlist/WaitlistPage';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-// Temporary waitlist mode: `/` is the waitlist; the landing lives at /home.
+// `/` redirects to the canonical waitlist URL (see routes/waitlist.tsx).
 export const Route = createFileRoute('/')({
-  ssr: false,
-  head: () =>
-    landingHead(
-      'Join the waitlist · Arvify',
-      'Join the waitlist for first access to Arvify — convert workflows between Make, n8n, Zapier, and Dify, and share them without sharing your keys.',
-    ),
-  component: WaitlistPage,
+  beforeLoad: () => {
+    throw redirect({ to: '/waitlist', statusCode: 301 });
+  },
+  component: () => null,
 });
