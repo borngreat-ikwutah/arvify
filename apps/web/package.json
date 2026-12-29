@@ -9,9 +9,8 @@
     "start": "node .output/server/index.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist .output server.js",
-    "db:generate": "drizzle-kit generate",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/platformAdapters.test.ts tests/httpServer.test.ts tests/secretScanner.test.ts tests/dbSchema.test.ts tests/credits.test.ts tests/connectionsCrypto.test.ts tests/aiRateLimit.test.ts",
+    "test": "tsx --test tests/platformAdapters.test.ts tests/httpServer.test.ts tests/secretScanner.test.ts tests/aiRateLimit.test.ts",
     "deploy": "DEPLOY_TARGET=cloudflare vite build && wrangler deploy",
     "dev:cf": "wrangler dev"
   },
@@ -23,6 +22,7 @@
     "@types/js-yaml": "^4.0.9",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "better-auth": "^1.7.32",
     "dotenv": "^17.2.3",
     "drizzle-orm": "^0.45.4",
     "firebase": "^13.1.0",

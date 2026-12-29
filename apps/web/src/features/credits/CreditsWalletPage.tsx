@@ -29,7 +29,7 @@ import {
   getDailyRefillStatus,
   getTransactions,
   getUsageSummary,
-  simulateNextDayRefill,
+  refreshCredits,
   subscribeCredits
 } from './creditsService';
 
@@ -112,6 +112,7 @@ export const CreditsWalletPage: React.FC<CreditsWalletPageProps> = ({
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    void refreshCredits();
     return subscribeCredits(() => setTick((t) => t + 1));
   }, []);
 
@@ -120,7 +121,6 @@ export const CreditsWalletPage: React.FC<CreditsWalletPageProps> = ({
   const transactions = useMemo(() => getTransactions(), [tick]);
   const usageSummary = useMemo(() => getUsageSummary(period), [period, tick]);
   const refillStatus = useMemo(() => getDailyRefillStatus(), [tick]);
-  const [refillNotice, setRefillNotice] = useState<string | null>(null);
 
   const refillCountdown = useMemo(() => {
     const totalMinutes = Math.floor(refillStatus.msUntilNextRefill / 60000);
@@ -128,18 +128,6 @@ export const CreditsWalletPage: React.FC<CreditsWalletPageProps> = ({
     const mins = totalMinutes % 60;
     return `${hours}h ${mins}m`;
   }, [refillStatus.msUntilNextRefill]);
-
-  const handleSimulateNextDay = () => {
-    const tx = simulateNextDayRefill();
-    if (tx) {
-      setRefillNotice(`Simulated new day: +${tx.amount} credits restored to ${DAILY_REFILL_TARGET} (demo).`);
-    } else if (balance >= DAILY_REFILL_TARGET) {
-      setRefillNotice(`Already at or above ${DAILY_REFILL_TARGET} credits — purchased credits are kept.`);
-    } else {
-      setRefillNotice('No refill needed right now.');
-    }
-    window.setTimeout(() => setRefillNotice(null), 4000);
-  };
 
   const filteredTransactions = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -316,21 +304,8 @@ export const CreditsWalletPage: React.FC<CreditsWalletPageProps> = ({
                 <strong>{refillStatus.targetCredits} credits</strong> every new day (next reset in{' '}
                 <span className="font-mono">{refillCountdown}</span>). Purchased credits above {refillStatus.targetCredits} are never removed.
               </div>
-              {refillNotice && (
-                <div className="text-[11px] font-semibold text-[#1f7a67] dark:text-[#5cc9b0]">
-                  {refillNotice}
-                </div>
-              )}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleSimulateNextDay}
-            className="w-full sm:w-auto px-3 py-1.5 rounded-xl bg-white dark:bg-[#1d342e] hover:bg-[#e1f3ee] dark:hover:bg-[#24423a] text-[#1f7a67] dark:text-[#7ee0c8] border border-[#bfe2d8] dark:border-[#2f5d50] text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
-            title="Preview how credits restore when a new day starts (demo mode)"
-          >
-            Simulate next day (demo)
-          </button>
         </div>
       )}
 

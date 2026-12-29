@@ -1,0 +1,6 @@
+# Local wrangler dev secrets. Copy to .dev.vars (never commit .dev.vars).
+# Production uses `wrangler secret put` for the same names.
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
+BETTER_AUTH_URL=http://localhost:8787
+WEB_ORIGIN=http://localhost:3000
+CONNECTIONS_ENCRYPTION_KEY=replace-with-64-hex-characters

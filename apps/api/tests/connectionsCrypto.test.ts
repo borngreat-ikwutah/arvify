@@ -9,7 +9,7 @@ import {
   encryptSecretPayload,
   maskSecretValue,
   parseEncryptionKey,
-} from '../src/server/connections/crypto';
+} from '../src/connections/crypto';
 
 // Test keys are generated in-test; never hardcode a production key.
 const testKey = randomBytes(32);
