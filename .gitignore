@@ -10,3 +10,8 @@ coverage/
 .output/
 .tanstack/
 .aistudio/
+
+.turbo/
+
+.wrangler/
+.output/

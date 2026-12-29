@@ -1,0 +1,15 @@
+# Cloudflare Worker for the TanStack Start web app (@arvify/web, Nitro output)
+name = "arvify-web"
+main = ".output/server/index.mjs"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = ".output/public"
+binding = "ASSETS"
+
+# Secrets (never commit values):
+#   bunx wrangler secret put GEMINI_API_KEY
+#   bunx wrangler secret put DATABASE_URL
+#   bunx wrangler secret put CONNECTIONS_ENCRYPTION_KEY
+# Deploy with: bun run deploy   (builds first, then wrangler deploy)

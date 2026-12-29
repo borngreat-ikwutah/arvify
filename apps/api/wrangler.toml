@@ -1,0 +1,28 @@
+# Cloudflare Worker for the Hono API (@arvify/api) — Better Auth identity, D1 database.
+name = "arvify-api"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Database: Cloudflare D1 (SQLite). Create it once with the account owner's
+# credentials and paste the real database_id below:
+#   bunx wrangler d1 create arvify-db
+# Apply schema:  bunx wrangler d1 migrations apply DB --remote
+# Local dev:     bunx wrangler dev   (uses a local D1 simulation)
+[[d1_databases]]
+binding = "DB"
+database_name = "arvify-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "db/migrations"
+
+# Non-secret vars. Update the URLs after the first deploy prints the
+# workers.dev hostnames, and set WEB_ORIGIN to the deployed web origin.
+[vars]
+BETTER_AUTH_URL = "https://arvify-api.<account-subdomain>.workers.dev"
+WEB_ORIGIN = "https://arvify-web.<account-subdomain>.workers.dev"
+
+# Secrets — set as GitHub Actions secrets for CI deploys, or locally with:
+#   bunx wrangler secret put BETTER_AUTH_SECRET
+#   bunx wrangler secret put CONNECTIONS_ENCRYPTION_KEY
+# CI uses the Cloudflare account owner's CLOUDFLARE_API_TOKEN +
+# CLOUDFLARE_ACCOUNT_ID repo secrets (see .github/workflows/deploy.yml).
