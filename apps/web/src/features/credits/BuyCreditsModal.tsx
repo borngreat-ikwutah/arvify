@@ -9,7 +9,6 @@ import {
   LogIn
 } from 'lucide-react';
 import { CREDIT_PACKS, CreditPack } from './creditsConfig';
-import { addCredits } from './creditsService';
 
 interface BuyCreditsModalProps {
   isOpen: boolean;
@@ -64,29 +63,9 @@ export const BuyCreditsModal: React.FC<BuyCreditsModalProps> = ({
       onOpenAuthModal?.();
       return;
     }
-
-    setIsProcessing(true);
-    try {
-      // Short simulated checkout delay so the demo interaction feels clear.
-      await new Promise((resolve) => setTimeout(resolve, 450));
-      addCredits(
-        selectedPack.credits,
-        `Purchased ${selectedPack.name} pack — ${selectedPack.credits.toLocaleString()} credits (demo)`,
-        {
-          type: 'purchase',
-          relatedId: `demo_${selectedPack.id}_${Date.now()}`,
-        }
-      );
-      const nextBalance = currentBalance + selectedPack.credits;
-      onPurchased?.(selectedPack, nextBalance);
-      onClose();
-    } catch (err: any) {
-      setErrorMessage(
-        err?.message || 'Could not complete demo checkout. Please try again.'
-      );
-    } finally {
-      setIsProcessing(false);
-    }
+    // No payment provider is connected. Credits are only minted server side
+    // after a verified payment, so the client must not mint them here.
+    setErrorMessage('Purchases are not available yet. No payment provider is connected.');
   };
 
   return (

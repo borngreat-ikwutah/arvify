@@ -20,6 +20,7 @@ import {
   getCredentialSchemaForApp,
   listConnections,
   renameConnection,
+  refreshConnections,
   subscribeConnections
 } from './connectionsService';
 import { AppIcon, getAppAccentClasses } from './AppIcon';
@@ -88,9 +89,9 @@ export const NewConnectionModal: React.FC<NewConnectionModalProps> = ({
   const activeApp = getAppById(selectedAppId);
   const schema = getCredentialSchemaForApp(selectedAppId);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = createConnection({
+    const res = await createConnection({
       name: connectionName,
       appId: selectedAppId,
       fields: fieldValues
@@ -278,6 +279,7 @@ export const ConnectionsManager: React.FC = () => {
   const [googleError, setGoogleError] = useState<string | null>(null);
 
   useEffect(() => {
+    void refreshConnections();
     setConnections(listConnections());
     return subscribeConnections(() => {
       setConnections(listConnections());
@@ -316,8 +318,8 @@ export const ConnectionsManager: React.FC = () => {
     flashNotice('Disconnected Google Workspace session');
   };
 
-  const handleRenameSubmit = (id: string) => {
-    const res = renameConnection(id, editingName);
+  const handleRenameSubmit = async (id: string) => {
+    const res = await renameConnection(id, editingName);
     if (res.ok) {
       setEditingId(null);
       setEditingName('');
@@ -325,8 +327,8 @@ export const ConnectionsManager: React.FC = () => {
     }
   };
 
-  const handleDelete = (conn: ConnectionRecord) => {
-    deleteConnection(conn.id);
+  const handleDelete = async (conn: ConnectionRecord) => {
+    await deleteConnection(conn.id);
     flashNotice(`Deleted "${conn.name}"`);
   };
 

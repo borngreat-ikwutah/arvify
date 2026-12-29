@@ -11,6 +11,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db, googleProvider } from '@/shared/platform/firebase';
+import { signInApiSession, signOutApiSession } from './apiAuth';
 import { generateInitialsAvatar } from '@/features/repository/versionControl';
 import { UserProfile } from '@/shared/types/index';
 
@@ -220,6 +221,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setErrorReason(null);
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
+      await signInApiSession(email.trim(), password);
       return true;
     } catch (err: any) {
       setError(mapEmailAuthError(err));
@@ -236,6 +238,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (displayName) {
         await updateProfile(credential.user, { displayName });
       }
+      await signInApiSession(email.trim(), password, displayName);
       return true;
     } catch (err: any) {
       setError(mapEmailAuthError(err));
@@ -256,6 +259,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    await signOutApiSession();
     try {
       await fbSignOut(auth);
       setUserProfile(null);

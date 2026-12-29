@@ -92,7 +92,7 @@ import {
   isTriggerAction,
   validateStepConfig
 } from './appCatalog';
-import { listConnections, subscribeConnections } from './connectionsService';
+import { listConnections, refreshConnections, subscribeConnections } from './connectionsService';
 import { exportArvifyWorkflowJson, exportWorkflowToN8nStub } from './workflowExport';
 import { AppIcon, getAppAccentClasses } from './AppIcon';
 import { AppPickerModal } from './AppPickerModal';
@@ -267,6 +267,10 @@ export const AutomationStudio: React.FC<AutomationStudioProps> = ({
     onSelectWorkflowId?.(id);
     onMarkWorkflowOpened?.(id);
   };
+
+  useEffect(() => {
+    void refreshConnections();
+  }, []);
 
   useEffect(() => {
     if (controlledWorkflowId && allWorkflows.some((w) => w.id === controlledWorkflowId)) {
@@ -557,7 +561,7 @@ export const AutomationStudio: React.FC<AutomationStudioProps> = ({
       return;
     }
 
-    const spendRes = spendCredits(
+    const spendRes = await spendCredits(
       estimate.total,
       `Workflow test: ${activeWorkflow.name}${
         estimate.aiStepCount > 0
@@ -1655,7 +1659,7 @@ export const AutomationStudio: React.FC<AutomationStudioProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleConvertExport = (targetPlatform: ExportTargetPlatform) => {
+  const handleConvertExport = async (targetPlatform: ExportTargetPlatform) => {
     if (!activeWorkflow || isExporting) return;
     setShowMoreMenu(false);
 
@@ -1676,7 +1680,7 @@ export const AutomationStudio: React.FC<AutomationStudioProps> = ({
       setShowExportModal(true);
       setCopiedExportCode(false);
       if (result.ok) {
-        const spendRes = spendCredits(
+        const spendRes = await spendCredits(
           convCost,
           `Format conversion: ${activeWorkflow.name} → ${targetPlatform.toUpperCase()}`,
           {

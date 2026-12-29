@@ -17,7 +17,17 @@ function createAuth() {
     trustedOrigins: [
       process.env.WEB_ORIGIN ?? 'http://localhost:3000',
     ],
-    database: drizzleAdapter(getDb(), { provider: 'sqlite', schema }),
+    database: drizzleAdapter(getDb(), {
+      provider: 'sqlite',
+      // The adapter looks tables up by Better Auth model name
+      // (user/session/account/verification); our tables export as authUser*.
+      schema: {
+        user: schema.authUsers,
+        session: schema.authSessions,
+        account: schema.authAccounts,
+        verification: schema.authVerifications,
+      },
+    }),
     emailAndPassword: { enabled: true },
   });
 }

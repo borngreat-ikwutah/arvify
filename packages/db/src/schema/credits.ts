@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { users } from './users';
 
 export const creditTransactionTypeEnum = (column: string) => text(column, { enum: [
@@ -36,6 +36,8 @@ export const creditTransactions = sqliteTable(
   },
   (table) => [
     uniqueIndex('credit_transactions_idempotency_key_unique').on(table.idempotencyKey),
-    uniqueIndex('credit_transactions_user_created_at_idx').on(table.userId, table.createdAt)
+    // Plain index only. `created_at` has one-second resolution, so a unique
+    // index on (user_id, created_at) rejects legitimate same-second inserts.
+    index('credit_transactions_user_created_at_idx').on(table.userId, table.createdAt)
   ]
 );

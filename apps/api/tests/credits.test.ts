@@ -9,8 +9,8 @@ import {
   spendIdempotencyKey,
   utcDateKey,
   welcomeBonusKey,
-} from '../src/server/credits/service';
-import { isDbConfigured } from '../src/server/db/client';
+} from '../src/credits/service';
+import { isDbConfigured } from '@arvify/db/client';
 
 test('idempotency keys are scoped per user', () => {
   assert.equal(welcomeBonusKey('u1'), 'welcome:u1');

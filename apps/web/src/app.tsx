@@ -74,8 +74,6 @@ import { DeveloperVault } from './features/vault/DeveloperVault';
 import { CreditsWalletPage } from './features/credits/CreditsWalletPage';
 import { BuyCreditsModal } from './features/credits/BuyCreditsModal';
 import {
-  ensureDailyRefill,
-  ensureWelcomeBonus,
   getBalance,
   setActiveCreditsUser,
   subscribeCredits
@@ -668,19 +666,10 @@ function DevMatrixApp() {
     }
   };
 
-  // Keep credits ledger synced with the signed-in user (grants 50 bonus credits once per user)
+  // Keep credits synced with the signed-in user. The api grants the welcome bonus and daily refill.
   useEffect(() => {
     const uid = firebaseUser?.uid ?? null;
     setActiveCreditsUser(uid);
-    if (uid) {
-      const granted = ensureWelcomeBonus(uid);
-      const refilled = ensureDailyRefill(uid);
-      if (granted) {
-        showToast('Welcome! +50 free credits added to your ledger (demo mode)');
-      } else if (refilled) {
-        showToast(`Daily refill: +${refilled.amount} free credits restored (demo mode)`);
-      }
-    }
     setCreditBalance(getBalance(uid));
 
     return subscribeCredits(() => {
