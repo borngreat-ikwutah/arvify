@@ -1,21 +1,22 @@
-import { index, pgEnum, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { index, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { users } from './users';
 
-export const workspaceVisibilityEnum = pgEnum('workspace_visibility', [
+export const workspaceVisibilityEnum = (column: string) => text(column, { enum: [
   'private',
   'unlisted',
   'public'
-]);
-export const workspaceRoleEnum = pgEnum('workspace_role', [
+] } as const);
+export const workspaceRoleEnum = (column: string) => text(column, { enum: [
   'owner',
   'maintainer',
   'write',
   'read'
-]);
-export const inviteStatusEnum = pgEnum('invite_status', ['pending', 'accepted', 'revoked']);
+] } as const);
+export const inviteStatusEnum = (column: string) => text(column, { enum: ['pending', 'accepted', 'revoked'] } as const);
 
 /** Project repository bounding workflows, agents, and docs (current app model). */
-export const workspaces = pgTable(
+export const workspaces = sqliteTable(
   'workspaces',
   {
     id: text('id').primaryKey(),
@@ -30,18 +31,18 @@ export const workspaces = pgTable(
     defaultBranch: text('default_branch').notNull().default('main'),
     currentBranch: text('current_branch').notNull().default('main'),
     currentHeadCommit: text('current_head_commit'),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    createdAt: text('created_at')
       .notNull()
-      .defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text('updated_at')
       .notNull()
-      .defaultNow()
+      .default(sql`CURRENT_TIMESTAMP`)
   },
   (table) => [index('workspaces_owner_id_idx').on(table.ownerId)]
 );
 
 /** Role-based collaborator membership (granted server-side via invites only). */
-export const workspaceMembers = pgTable(
+export const workspaceMembers = sqliteTable(
   'workspace_members',
   {
     workspaceId: text('workspace_id')
@@ -52,9 +53,9 @@ export const workspaceMembers = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     role: workspaceRoleEnum('role').notNull().default('read'),
     addedBy: text('added_by').notNull(),
-    addedAt: timestamp('added_at', { withTimezone: true, mode: 'string' })
+    addedAt: text('added_at')
       .notNull()
-      .defaultNow(),
+      .default(sql`CURRENT_TIMESTAMP`),
     displayName: text('display_name').notNull().default(''),
     email: text('email').notNull().default('')
   },
@@ -65,7 +66,7 @@ export const workspaceMembers = pgTable(
 );
 
 /** Email invitation for workspace collaboration (acceptance is server-only). */
-export const workspaceInvites = pgTable(
+export const workspaceInvites = sqliteTable(
   'workspace_invites',
   {
     id: text('id').primaryKey(),
@@ -76,10 +77,10 @@ export const workspaceInvites = pgTable(
     role: workspaceRoleEnum('role').notNull().default('read'),
     invitedBy: text('invited_by').notNull(),
     status: inviteStatusEnum('status').notNull().default('pending'),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    createdAt: text('created_at')
       .notNull()
-      .defaultNow(),
-    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'string' }).notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    expiresAt: text('expires_at').notNull()
   },
   (table) => [
     uniqueIndex('workspace_invites_workspace_email_unique').on(table.workspaceId, table.email),

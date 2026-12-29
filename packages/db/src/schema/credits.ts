@@ -1,7 +1,8 @@
-import { integer, pgEnum, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { users } from './users';
 
-export const creditTransactionTypeEnum = pgEnum('credit_transaction_type', [
+export const creditTransactionTypeEnum = (column: string) => text(column, { enum: [
   'usage',
   'refund',
   'bonus',
@@ -9,7 +10,7 @@ export const creditTransactionTypeEnum = pgEnum('credit_transaction_type', [
   'purchase',
   'marketplace_sale',
   'marketplace_purchase'
-]);
+] } as const);
 
 /**
  * Append-only credit ledger. Balance is ALWAYS derived as sum(amount) over a
@@ -17,7 +18,7 @@ export const creditTransactionTypeEnum = pgEnum('credit_transaction_type', [
  * `idempotencyKey` enforces exactly-once effects (daily refill per user per
  * UTC day, welcome bonus, refunds).
  */
-export const creditTransactions = pgTable(
+export const creditTransactions = sqliteTable(
   'credit_transactions',
   {
     id: text('id').primaryKey(),
@@ -29,9 +30,9 @@ export const creditTransactions = pgTable(
     description: text('description').notNull(),
     relatedId: text('related_id'),
     idempotencyKey: text('idempotency_key').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    createdAt: text('created_at')
       .notNull()
-      .defaultNow()
+      .default(sql`CURRENT_TIMESTAMP`)
   },
   (table) => [
     uniqueIndex('credit_transactions_idempotency_key_unique').on(table.idempotencyKey),

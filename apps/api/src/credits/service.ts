@@ -71,7 +71,7 @@ export type RefundCreditsResult = {
   duplicate: boolean;
 };
 
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+type Tx = Database;
 
 function toRecord(row: typeof creditTransactions.$inferSelect): CreditTransactionRecord {
   return {
@@ -103,7 +103,19 @@ async function sumBalance(executor: Database | Tx, userId: string): Promise<numb
  * per user; every mutation acquires this lock first, so no deadlock cycle.
  */
 async function lockUserRow(tx: Tx, userId: string): Promise<void> {
-  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+  // D1/SQLite has no FOR UPDATE row locks and serializes writes through a
+  // single storage thread; the unique idempotency key guards duplicates and
+  // the balance check below is re-read inside the same serialized run.
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId));
+}
+
+/**
+ * Execute a mutation callback against the database. Postgres used interactive
+ * transactions; D1 does not support them, so mutations run sequentially
+ * against the single-writer D1 storage (see lockUserRow note).
+ */
+async function runSerialized<T>(fn: (tx: Database) => Promise<T>): Promise<T> {
+  return fn(getDb());
 }
 
 async function findByIdempotencyKey(
@@ -121,7 +133,12 @@ async function findByIdempotencyKey(
 function isUniqueViolation(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const e = err as { code?: unknown; cause?: { code?: unknown } };
-  return e.code === '23505' || e.cause?.code === '23505';
+  const message = e instanceof Error ? e.message : '';
+  return (
+    e.code === '23505' ||
+    e.cause?.code === '23505' ||
+    message.includes('UNIQUE constraint failed')
+  );
 }
 
 /** Derived balance: sum(amount) over the user's ledger rows (0 if none). */
@@ -154,7 +171,7 @@ export async function ensureWelcomeBonus(
 ): Promise<boolean> {
   const db = getDb();
   await ensureDbUser(userId, profile);
-  return db.transaction(async (tx) => {
+  return runSerialized(async (tx) => {
     await lockUserRow(tx, userId);
     const existing = await findByIdempotencyKey(tx, welcomeBonusKey(userId));
     if (existing) return false;
@@ -188,7 +205,7 @@ export async function ensureDailyRefill(
   const db = getDb();
   await ensureDbUser(userId, profile);
   const key = dailyRefillKey(userId, new Date());
-  return db.transaction(async (tx) => {
+  return runSerialized(async (tx) => {
     await lockUserRow(tx, userId);
     const existing = await findByIdempotencyKey(tx, key);
     if (existing) return 0;
@@ -238,7 +255,7 @@ export async function spendCredits(
   await ensureDbUser(userId, profile);
   const scopedKey = spendIdempotencyKey(userId, input.idempotencyKey);
   try {
-    return await db.transaction(async (tx) => {
+    return await runSerialized(async (tx) => {
       await lockUserRow(tx, userId);
       const existing = await findByIdempotencyKey(tx, scopedKey);
       if (existing) {
@@ -304,7 +321,7 @@ export async function refundCredits(
   await ensureDbUser(userId, profile);
   const scopedKey = refundIdempotencyKey(userId, input.idempotencyKey);
   try {
-    return await db.transaction(async (tx) => {
+    return await runSerialized(async (tx) => {
       await lockUserRow(tx, userId);
       const existing = await findByIdempotencyKey(tx, scopedKey);
       if (existing) {

@@ -1,22 +1,23 @@
-import { boolean, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**
  * Arvify user profile. `id` is the Firebase Auth UID — Firebase stays the
  * identity provider; Postgres owns product data.
  */
-export const users = pgTable('users', {
+export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
   username: text('username').notNull().unique(),
   displayName: text('display_name').notNull(),
   email: text('email'),
   bio: text('bio'),
   avatarUrl: text('avatar_url'),
-  publishBlocked: boolean('publish_blocked').notNull().default(false),
-  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow()
+  publishBlocked: integer('publish_blocked', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`)
 });
 
 /** Pro plan interest capture (no checkout in MVP). */
-export const waitlistEntries = pgTable(
+export const waitlistEntries = sqliteTable(
   'waitlist_entries',
   {
     id: text('id').primaryKey(),
@@ -25,9 +26,9 @@ export const waitlistEntries = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
     planInterest: text('plan_interest').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    createdAt: text('created_at')
       .notNull()
-      .defaultNow()
+      .default(sql`CURRENT_TIMESTAMP`)
   },
   (table) => [uniqueIndex('waitlist_entries_email_unique').on(table.email)]
 );

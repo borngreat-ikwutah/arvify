@@ -1,28 +1,26 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
-  jsonb,
-  pgEnum,
-  pgTable,
+  sqliteTable,
   text,
-  timestamp,
   uniqueIndex
-} from 'drizzle-orm/pg-core';
+} from 'drizzle-orm/sqlite-core';
 import { users } from './users';
 
-export const workflowStatusEnum = pgEnum('workflow_status', ['draft', 'published']);
-export const listingStatusEnum = pgEnum('listing_status', ['published', 'unpublished']);
-export const listingCategoryEnum = pgEnum('listing_category', [
+export const workflowStatusEnum = (column: string) => text(column, { enum: ['draft', 'published'] } as const);
+export const listingStatusEnum = (column: string) => text(column, { enum: ['published', 'unpublished'] } as const);
+export const listingCategoryEnum = (column: string) => text(column, { enum: [
   'notifications',
   'lead_capture',
   'customer_support',
   'content',
   'email',
   'other'
-]);
+] } as const);
 
 /** A user's editable workflow draft (PRD §9 Workflow). */
-export const workflows = pgTable(
+export const workflows = sqliteTable(
   'workflows',
   {
     id: text('id').primaryKey(),
@@ -32,17 +30,17 @@ export const workflows = pgTable(
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
     category: listingCategoryEnum('category').notNull().default('other'),
-    tags: text('tags').array().notNull().default([]),
+    tags: text('tags', { mode: 'json' }).notNull().default([]),
     status: workflowStatusEnum('status').notNull().default('draft'),
     sourceListingId: text('source_listing_id'),
     publishedListingId: text('published_listing_id'),
     version: integer('version').notNull().default(1),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    createdAt: text('created_at')
       .notNull()
-      .defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text('updated_at')
       .notNull()
-      .defaultNow()
+      .default(sql`CURRENT_TIMESTAMP`)
   },
   (table) => [index('workflows_owner_id_idx').on(table.ownerId)]
 );
@@ -51,7 +49,7 @@ export const workflows = pgTable(
  * Ordered steps of a workflow (PRD §9 WorkflowStep). `connectionId` is null
  * in forks and exports — connections are never copied.
  */
-export const workflowSteps = pgTable(
+export const workflowSteps = sqliteTable(
   'workflow_steps',
   {
     id: text('id').primaryKey(),
@@ -61,7 +59,7 @@ export const workflowSteps = pgTable(
     appId: text('app_id').notNull(),
     actionId: text('action_id').notNull(),
     connectionId: text('connection_id'),
-    config: jsonb('config').notNull().default({}),
+    config: text('config', { mode: 'json' }).notNull().default({}),
     position: integer('position').notNull()
   },
   (table) => [uniqueIndex('workflow_steps_workflow_position_unique').on(table.workflowId, table.position)]
@@ -71,7 +69,7 @@ export const workflowSteps = pgTable(
  * Public marketplace listing (PRD §9 Listing). `sanitizedSteps` is the
  * point-in-time secret-scanned snapshot; editing the draft never mutates it.
  */
-export const listings = pgTable(
+export const listings = sqliteTable(
   'listings',
   {
     id: text('id').primaryKey(),
@@ -84,18 +82,18 @@ export const listings = pgTable(
     title: text('title').notNull(),
     description: text('description').notNull(),
     category: listingCategoryEnum('category').notNull(),
-    tags: text('tags').array().notNull().default([]),
-    sanitizedSteps: jsonb('sanitized_steps').notNull().default([]),
-    requiredApps: text('required_apps').array().notNull().default([]),
+    tags: text('tags', { mode: 'json' }).notNull().default([]),
+    sanitizedSteps: text('sanitized_steps', { mode: 'json' }).notNull().default([]),
+    requiredApps: text('required_apps', { mode: 'json' }).notNull().default([]),
     forkCount: integer('fork_count').notNull().default(0),
     version: integer('version').notNull().default(1),
     status: listingStatusEnum('status').notNull().default('published'),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    createdAt: text('created_at')
       .notNull()
-      .defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text('updated_at')
       .notNull()
-      .defaultNow()
+      .default(sql`CURRENT_TIMESTAMP`)
   },
   (table) => [
     index('listings_owner_id_idx').on(table.ownerId),
@@ -105,7 +103,7 @@ export const listings = pgTable(
 );
 
 /** Moderation report (PRD §9 Report). */
-export const reports = pgTable(
+export const reports = sqliteTable(
   'reports',
   {
     id: text('id').primaryKey(),
@@ -119,9 +117,9 @@ export const reports = pgTable(
     status: text('status', { enum: ['open', 'resolved', 'dismissed'] })
       .notNull()
       .default('open'),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    createdAt: text('created_at')
       .notNull()
-      .defaultNow()
+      .default(sql`CURRENT_TIMESTAMP`)
   },
   (table) => [index('reports_listing_id_idx').on(table.listingId)]
 );

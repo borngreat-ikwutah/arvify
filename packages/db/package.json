@@ -13,10 +13,10 @@
     "build": "tsc --noEmit"
   },
   "dependencies": {
-    "drizzle-orm": "^0.45.4",
-    "postgres": "^4.3.0"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
     "@types/node": "^22.14.0",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2"

@@ -7,7 +7,7 @@ name: Deploy to Cloudflare Workers
 #   CLOUDFLARE_ACCOUNT_ID
 # Runtime secrets are set on the Workers themselves (wrangler secret put):
 #   API: BETTER_AUTH_SECRET, CONNECTIONS_ENCRYPTION_KEY
-#        (Postgres comes from the Cloudflare Hyperdrive binding, not a secret)
+#        (database is the Cloudflare D1 binding declared in wrangler.toml)
 #   Web: GEMINI_API_KEY, DATABASE_URL, CONNECTIONS_ENCRYPTION_KEY
 
 on:

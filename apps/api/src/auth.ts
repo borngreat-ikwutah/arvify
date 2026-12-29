@@ -17,7 +17,7 @@ function createAuth() {
     trustedOrigins: [
       process.env.WEB_ORIGIN ?? 'http://localhost:3000',
     ],
-    database: drizzleAdapter(getDb(), { provider: 'pg', schema }),
+    database: drizzleAdapter(getDb(), { provider: 'sqlite', schema }),
     emailAndPassword: { enabled: true },
   });
 }

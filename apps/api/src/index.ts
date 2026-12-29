@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { getAuth, getCaller, type VerifiedCaller } from './auth';
-import { isDbConfigured, setDbConnectionString } from '@arvify/db/client';
+import { isDbConfigured, setDbBinding } from '@arvify/db/client';
 import {
   ensureDailyRefill,
   ensureWelcomeBonus,
@@ -32,13 +32,12 @@ app.use(
   }),
 );
 
-// On Cloudflare Workers the Postgres connection comes from the Hyperdrive
-// binding (created by the account owner); locally/Bun it falls back to
-// DATABASE_URL. See wrangler.toml.
+// On Cloudflare Workers the database is the D1 binding (see wrangler.toml);
+// the binding is injected per request. Run locally with `wrangler dev`.
 app.use('*', async (c, next) => {
-  const hyperdrive = (c.env as { HYPERDRIVE?: { connectionString?: string } } | undefined)?.HYPERDRIVE;
-  if (hyperdrive?.connectionString) {
-    setDbConnectionString(hyperdrive.connectionString);
+  const db = (c.env as { DB?: D1Database } | undefined)?.DB;
+  if (db) {
+    setDbBinding(db);
   }
   await next();
 });

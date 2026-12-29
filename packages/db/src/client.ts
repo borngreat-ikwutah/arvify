@@ -1,61 +1,40 @@
-import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import postgres from 'postgres';
+import { drizzle, type DrizzleD1Database } from 'drizzle-orm/d1';
 import * as schema from './schema';
 
 /**
- * Postgres client for server routes and jobs (Neon in free tier; any
- * Postgres via DATABASE_URL). Client components must never import this —
- * credit and connection mutations run only on the server.
- *
- * Lazy-init: importing this module never throws when DATABASE_URL is unset,
- * so routes can be imported (and can return their own 503) in environments
- * without a database configured. Callers must check `isDbConfigured()`
- * before calling `getDb()`.
+ * Cloudflare D1 client (SQLite). The Workers entry binds the D1 database via
+ * `setDbBinding(c.env.DB)`; locally, `wrangler dev` provides the same binding.
+ * Lazy: importing never throws without a binding, so callers can check
+ * `isDbConfigured()` and fail closed with 503. Server-only.
  */
-let cachedDb: PostgresJsDatabase<typeof schema> | null = null;
-let cachedConnectionString: string | null = null;
+let cachedDb: DrizzleD1Database<typeof schema> | null = null;
+let boundDatabase: D1Database | null = null;
 
-/**
- * Runtime override set by platform entries (e.g. the Cloudflare Workers
- * entry injects its Hyperdrive connection string). Takes precedence over
- * DATABASE_URL. Undefined = no override.
- */
-let connectionOverride: string | undefined;
-
-export function setDbConnectionString(connectionString: string | undefined): void {
-  connectionOverride = connectionString?.trim() || undefined;
-  if (connectionOverride !== cachedConnectionString) {
+export function setDbBinding(database: D1Database | undefined): void {
+  if (database && database !== boundDatabase) {
+    boundDatabase = database;
     cachedDb = null;
-    cachedConnectionString = null;
   }
-}
-
-function resolveConnectionString(): string | undefined {
-  return connectionOverride ?? process.env.DATABASE_URL?.trim() ?? undefined;
 }
 
 export function isDbConfigured(): boolean {
-  return Boolean(resolveConnectionString());
+  return Boolean(boundDatabase);
 }
 
-export function getDb(): PostgresJsDatabase<typeof schema> {
-  const connectionString = resolveConnectionString();
-  if (!connectionString) {
-    throw new Error('DATABASE_URL is required to run server-side Postgres queries.');
+export function getDb(): DrizzleD1Database<typeof schema> {
+  if (cachedDb) return cachedDb;
+  if (!boundDatabase) {
+    throw new Error('D1 database binding (DB) is required to run server-side queries.');
   }
-  if (cachedDb && cachedConnectionString === connectionString) return cachedDb;
-  cachedDb = drizzle(postgres(connectionString, { max: 10 }), { schema });
-  cachedConnectionString = connectionString;
+  cachedDb = drizzle(boundDatabase, { schema });
   return cachedDb;
 }
 
-export type Database = PostgresJsDatabase<typeof schema>;
+export type Database = DrizzleD1Database<typeof schema>;
 
 /**
- * Ensure a `users` row exists for a Firebase UID so FK-bound rows (credits,
- * connections) can be inserted. `id` is the Firebase Auth UID (PRD data
- * model); username/display fall back to the UID until profile provisioning
- * lands. Idempotent via onConflictDoNothing.
+ * Ensure a `users` row exists for an owner id so FK-bound rows (credits,
+ * connections) can be inserted. Idempotent via onConflictDoNothing.
  */
 export async function ensureDbUser(
   userId: string,

@@ -1,4 +1,5 @@
-import { index, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { index, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { users } from './users';
 
 /**
@@ -6,7 +7,7 @@ import { users } from './users';
  * `encryptedPayload` (server-side AES-GCM ciphertext); the UI receives
  * masked previews derived from `maskedFields`.
  */
-export const connections = pgTable(
+export const connections = sqliteTable(
   'connections',
   {
     id: text('id').primaryKey(),
@@ -16,13 +17,13 @@ export const connections = pgTable(
     appId: text('app_id').notNull(),
     name: text('name').notNull(),
     encryptedPayload: text('encrypted_payload').notNull(),
-    maskedFields: jsonb('masked_fields').notNull().default({}),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' })
+    maskedFields: text('masked_fields', { mode: 'json' }).notNull().default({}),
+    createdAt: text('created_at')
       .notNull()
-      .defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text('updated_at')
       .notNull()
-      .defaultNow()
+      .default(sql`CURRENT_TIMESTAMP`)
   },
   (table) => [index('connections_owner_id_idx').on(table.ownerId)]
 );

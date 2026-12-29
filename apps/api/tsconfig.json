@@ -13,7 +13,8 @@
     "noEmit": true,
     "types": [
       "node",
-      "bun"
+      "bun",
+      "@cloudflare/workers-types"
     ]
   },
   "include": [

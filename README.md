@@ -33,7 +33,11 @@ the Cloudflare account owner's repo secrets — `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` — never a local wrangler login.
 
 - API auth is **Better Auth** (`apps/api/src/auth.ts`, email/password + sessions
-  on Postgres); runtime secrets: `DATABASE_URL`, `BETTER_AUTH_SECRET`,
-  `CONNECTIONS_ENCRYPTION_KEY`. The web app's Firebase client auth migrates next.
+  on **Cloudflare D1** via `@arvify/db`); runtime secrets: `BETTER_AUTH_SECRET`,
+  `CONNECTIONS_ENCRYPTION_KEY`. Create the D1 database once with the account
+  owner's credentials (`wrangler d1 create arvify-db`), paste its ID into
+  `apps/api/wrangler.toml`, and apply `apps/api/db/migrations` with
+  `wrangler d1 migrations apply DB --remote`. The web app's Firebase client
+  auth migrates to Better Auth next.
 - Local checks without deploying: `bunx wrangler deploy --dry-run` in each app
   (web: run `DEPLOY_TARGET=cloudflare bun run build` first).
