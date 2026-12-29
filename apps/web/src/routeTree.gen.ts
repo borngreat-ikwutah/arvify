@@ -21,6 +21,7 @@ import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as SafeSharingRouteImport } from './routes/safe-sharing'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
+import { Route as WaitlistRouteImport } from './routes/waitlist'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiAgentsEvaluateRouteImport } from './routes/api/agents/evaluate'
 import { Route as ApiCopilotChatRouteImport } from './routes/api/copilot/chat'
@@ -106,6 +107,11 @@ const SignInRoute = SignInRouteImport.update({
 const SignUpRoute = SignUpRouteImport.update({
   id: '/sign-up',
   path: '/sign-up',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WaitlistRoute = WaitlistRouteImport.update({
+  id: '/waitlist',
+  path: '/waitlist',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
@@ -261,6 +267,7 @@ export interface FileRoutesByFullPath {
   '/safe-sharing': typeof SafeSharingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/waitlist': typeof WaitlistRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
   '/api/copilot/chat': typeof ApiCopilotChatRoute
@@ -301,6 +308,7 @@ export interface FileRoutesByTo {
   '/safe-sharing': typeof SafeSharingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/waitlist': typeof WaitlistRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
   '/api/copilot/chat': typeof ApiCopilotChatRoute
@@ -342,6 +350,7 @@ export interface FileRoutesById {
   '/safe-sharing': typeof SafeSharingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/waitlist': typeof WaitlistRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
   '/api/copilot/chat': typeof ApiCopilotChatRoute
@@ -384,6 +393,7 @@ export interface FileRouteTypes {
     | '/safe-sharing'
     | '/sign-in'
     | '/sign-up'
+    | '/waitlist'
     | '/api/health'
     | '/api/agents/evaluate'
     | '/api/copilot/chat'
@@ -424,6 +434,7 @@ export interface FileRouteTypes {
     | '/safe-sharing'
     | '/sign-in'
     | '/sign-up'
+    | '/waitlist'
     | '/api/health'
     | '/api/agents/evaluate'
     | '/api/copilot/chat'
@@ -464,6 +475,7 @@ export interface FileRouteTypes {
     | '/safe-sharing'
     | '/sign-in'
     | '/sign-up'
+    | '/waitlist'
     | '/api/health'
     | '/api/agents/evaluate'
     | '/api/copilot/chat'
@@ -505,6 +517,7 @@ export interface RootRouteChildren {
   SafeSharingRoute: typeof SafeSharingRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
+  WaitlistRoute: typeof WaitlistRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAgentsEvaluateRoute: typeof ApiAgentsEvaluateRoute
   ApiCopilotChatRoute: typeof ApiCopilotChatRoute
@@ -617,6 +630,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-up'
       fullPath: '/sign-up'
       preLoaderRoute: typeof SignUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/waitlist': {
+      id: '/waitlist'
+      path: '/waitlist'
+      fullPath: '/waitlist'
+      preLoaderRoute: typeof WaitlistRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/health': {
@@ -817,6 +837,7 @@ const rootRouteChildren: RootRouteChildren = {
   SafeSharingRoute: SafeSharingRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
+  WaitlistRoute: WaitlistRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiAgentsEvaluateRoute: ApiAgentsEvaluateRoute,
   ApiCopilotChatRoute: ApiCopilotChatRoute,

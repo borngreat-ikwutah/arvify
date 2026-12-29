@@ -1,0 +1,13 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { landingHead } from '@/features/landing/routeMeta';
+import { WaitlistPage } from '@/features/waitlist/WaitlistPage';
+
+export const Route = createFileRoute('/waitlist')({
+  ssr: false,
+  head: () =>
+    landingHead(
+      'Join the waitlist · Arvify',
+      'Get early access to Arvify Pro. Convert workflows between Make, n8n, Zapier, and Dify, and share them safely.',
+    ),
+  component: WaitlistPage,
+});
