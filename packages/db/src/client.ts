@@ -13,18 +13,39 @@ import * as schema from './schema';
  * before calling `getDb()`.
  */
 let cachedDb: PostgresJsDatabase<typeof schema> | null = null;
+let cachedConnectionString: string | null = null;
+
+/**
+ * Runtime override set by platform entries (e.g. the Cloudflare Workers
+ * entry injects its Hyperdrive connection string). Takes precedence over
+ * DATABASE_URL. Undefined = no override.
+ */
+let connectionOverride: string | undefined;
+
+export function setDbConnectionString(connectionString: string | undefined): void {
+  connectionOverride = connectionString?.trim() || undefined;
+  if (connectionOverride !== cachedConnectionString) {
+    cachedDb = null;
+    cachedConnectionString = null;
+  }
+}
+
+function resolveConnectionString(): string | undefined {
+  return connectionOverride ?? process.env.DATABASE_URL?.trim() ?? undefined;
+}
 
 export function isDbConfigured(): boolean {
-  return Boolean(process.env.DATABASE_URL?.trim());
+  return Boolean(resolveConnectionString());
 }
 
 export function getDb(): PostgresJsDatabase<typeof schema> {
-  if (cachedDb) return cachedDb;
-  const connectionString = process.env.DATABASE_URL?.trim();
+  const connectionString = resolveConnectionString();
   if (!connectionString) {
     throw new Error('DATABASE_URL is required to run server-side Postgres queries.');
   }
+  if (cachedDb && cachedConnectionString === connectionString) return cachedDb;
   cachedDb = drizzle(postgres(connectionString, { max: 10 }), { schema });
+  cachedConnectionString = connectionString;
   return cachedDb;
 }
 

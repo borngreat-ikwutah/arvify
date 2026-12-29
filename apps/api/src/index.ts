@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { getAuth, getCaller, type VerifiedCaller } from './auth';
-import { isDbConfigured } from '@arvify/db/client';
+import { isDbConfigured, setDbConnectionString } from '@arvify/db/client';
 import {
   ensureDailyRefill,
   ensureWelcomeBonus,
@@ -31,6 +31,17 @@ app.use(
       'http://localhost:3000',
   }),
 );
+
+// On Cloudflare Workers the Postgres connection comes from the Hyperdrive
+// binding (created by the account owner); locally/Bun it falls back to
+// DATABASE_URL. See wrangler.toml.
+app.use('*', async (c, next) => {
+  const hyperdrive = (c.env as { HYPERDRIVE?: { connectionString?: string } } | undefined)?.HYPERDRIVE;
+  if (hyperdrive?.connectionString) {
+    setDbConnectionString(hyperdrive.connectionString);
+  }
+  await next();
+});
 
 app.get('/api/health', (c) => c.json({ ok: true, service: '@arvify/api' }));
 
