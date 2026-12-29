@@ -17,6 +17,7 @@ import {
 import { HomePillars, SubpageBreadcrumb, SubpageNextSteps } from './components/HomePillars';
 import { SearchModal } from './components/Modals';
 import { AuthProvider, useAuth } from '@/features/auth/AuthContext';
+import { getBalance, setActiveCreditsUser, subscribeCredits } from '@/features/credits/creditsService';
 import type { ExampleWorkflow } from './data/workflows';
 
 const PAGE_TITLES: Record<string, string> = {
@@ -52,7 +53,13 @@ function LandingPageInner({ currentPath = '/' }: { currentPath?: string }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const userName =
     userProfile?.name || firebaseUser?.displayName || firebaseUser?.email || null;
-  const credits = 50;
+  const [credits, setCredits] = useState(0);
+  useEffect(() => {
+    const uid = firebaseUser?.uid ?? null;
+    setActiveCreditsUser(uid);
+    setCredits(getBalance(uid));
+    return subscribeCredits(() => setCredits(getBalance(uid)));
+  }, [firebaseUser?.uid]);
 
   useEffect(() => {
     document.title = PAGE_TITLES[currentPath] ?? PAGE_TITLES['/'];

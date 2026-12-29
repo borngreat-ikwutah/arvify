@@ -8,9 +8,50 @@ interface SearchModalProps {
   onSelectWorkflow: (workflow: ExampleWorkflow) => void;
 }
 
+function toExampleWorkflow(raw: unknown): ExampleWorkflow | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const wf = raw as Record<string, unknown>;
+  const id = typeof wf.id === 'string' ? wf.id : '';
+  if (!id) return null;
+  const title = typeof wf.title === 'string' ? wf.title : typeof wf.name === 'string' ? wf.name : 'Untitled workflow';
+  const category = typeof wf.category === 'string' ? wf.category : 'Other';
+  return {
+    id,
+    title,
+    categories: [category] as ExampleWorkflow['categories'],
+    credits: typeof wf.credits === 'number' ? wf.credits : 0,
+    creditNote: '',
+    chain: Array.isArray(wf.tags) ? wf.tags.filter((t): t is string => typeof t === 'string') : [],
+    description: typeof wf.description === 'string' ? wf.description : '',
+    promptTemplate: '',
+    steps: [],
+  };
+}
+
 export function SearchModal({ open, onClose, onSelectWorkflow }: SearchModalProps) {
   const [query, setQuery] = useState('');
+  const [liveWorkflows, setLiveWorkflows] = useState<ExampleWorkflow[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Merge live public workflows (/api/public/explore) with the bundled
+  // examples; the static list remains the offline fallback.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetch('/api/public/explore')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.workflows)) return;
+        const mapped = data.workflows
+          .map(toExampleWorkflow)
+          .filter((wf: ExampleWorkflow | null): wf is ExampleWorkflow => wf !== null);
+        setLiveWorkflows(mapped);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -30,7 +71,11 @@ export function SearchModal({ open, onClose, onSelectWorkflow }: SearchModalProp
   if (!open) return null;
 
   const trimmed = query.trim().toLowerCase();
-  const matches = EXAMPLE_WORKFLOWS.filter((wf) => {
+  const allWorkflows: ExampleWorkflow[] = [...liveWorkflows, ...EXAMPLE_WORKFLOWS].filter(
+    (wf: ExampleWorkflow, index: number, list: ExampleWorkflow[]) =>
+      list.findIndex((other: ExampleWorkflow) => other.id === wf.id) === index,
+  );
+  const matches = allWorkflows.filter((wf) => {
     if (!trimmed) return true;
     return (
       wf.title.toLowerCase().includes(trimmed) ||
