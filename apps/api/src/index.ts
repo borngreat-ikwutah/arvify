@@ -2,7 +2,9 @@ import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { getAuth, getCaller, type VerifiedCaller } from './auth';
 import { getDb, isDbConfigured, setDbBinding } from '@arvify/db/client';
-import { sql } from 'drizzle-orm';
+import { desc, eq, or, sql } from 'drizzle-orm';
+import { users, waitlistEntries } from '@arvify/db/schema/users';
+import { randomUUID } from 'node:crypto';
 import {
   ensureDailyRefill,
   ensureWelcomeBonus,
@@ -64,6 +66,9 @@ const MAX_DESCRIPTION = 500;
 const MAX_IDEMPOTENCY_KEY = 128;
 const MAX_PAYLOAD_KEYS = 20;
 const MAX_PAYLOAD_BYTES = 16384;
+const MAX_WAITLIST_MESSAGE = 1000;
+const MAX_MAIL_SUBJECT = 200;
+const MAX_MAIL_BODY = 5000;
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v.trim() : '';
@@ -75,6 +80,33 @@ app.all('/api/auth/*', async (c) => {
     return c.json({ ok: false, error: 'Auth store not configured.' }, 503);
   }
   return getAuth().handler(c.req.raw);
+});
+
+// ---- Waitlist (public) ----
+app.post('/api/waitlist', async (c) => {
+  if (!isDbConfigured()) {
+    return c.json({ ok: false, error: 'Waitlist store not configured.' }, 503);
+  }
+  const body = await c.req.json().catch(() => ({}));
+  const email = str(body.email).toLowerCase();
+  const planInterest = str(body.planInterest).slice(0, MAX_SHORT_TEXT) || 'builder';
+  const message = str(body.message);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return c.json({ ok: false, error: 'Enter a valid email address.' }, 400);
+  }
+  if (message.length > MAX_WAITLIST_MESSAGE) {
+    return c.json({ ok: false, error: 'Message is too long.' }, 400);
+  }
+  try {
+    await getDb()
+      .insert(waitlistEntries)
+      .values({ id: randomUUID(), email, planInterest, message })
+      .onConflictDoNothing({ target: waitlistEntries.email });
+    return c.json({ ok: true, message: "You're on the list." }, 201);
+  } catch (err) {
+    console.error('waitlist/join failed:', err instanceof Error ? err.message : 'unknown error');
+    return c.json({ ok: false, error: 'Could not join the waitlist. Please try again.' }, 500);
+  }
 });
 
 async function requireCaller(c: Context<Env>, message: string) {
@@ -92,6 +124,148 @@ function connectionsStoreMissing(c: Context<Env>) {
     ? c.json({ ok: false, error: 'Connections store not configured.' }, 503)
     : null;
 }
+
+// ---- Admin waitlist ----
+// Admin identity is an email allowlist (ADMIN_EMAILS, comma separated).
+// Unset means no admins: the endpoints fail closed with 503.
+function adminEmails(c: Context<Env>): string[] {
+  const raw =
+    (c.env as { ADMIN_EMAILS?: string } | undefined)?.ADMIN_EMAILS ?? process.env.ADMIN_EMAILS ?? '';
+  return raw.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+}
+
+async function requireAdmin(c: Context<Env>) {
+  if (!isDbConfigured()) {
+    return c.json({ ok: false, error: 'Waitlist store not configured.' }, 503);
+  }
+  const caller = await getCaller(c.req.raw);
+  if (!caller) {
+    return c.json({ ok: false, error: 'Sign in to view the waitlist.' }, 401);
+  }
+  const allowed = adminEmails(c);
+  if (allowed.length === 0) {
+    return c.json({ ok: false, error: 'Admin access is not configured.' }, 503);
+  }
+  if (!caller.email || !allowed.includes(caller.email)) {
+    return c.json({ ok: false, error: 'Admin access required.' }, 403);
+  }
+  c.set('caller', caller);
+  return null;
+}
+
+app.get('/api/admin/waitlist', async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  try {
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(c.req.query('limit'))) || 50));
+    const offset = Math.max(0, Math.floor(Number(c.req.query('offset'))) || 0);
+    const db = getDb();
+    const rows = await db
+      .select({
+        id: waitlistEntries.id,
+        email: waitlistEntries.email,
+        planInterest: waitlistEntries.planInterest,
+        message: waitlistEntries.message,
+        mailedAt: waitlistEntries.mailedAt,
+        createdAt: waitlistEntries.createdAt,
+        userId: users.id,
+        userDisplayName: users.displayName,
+        userUsername: users.username,
+        userEmail: users.email,
+        userAvatarUrl: users.avatarUrl
+      })
+      .from(waitlistEntries)
+      .leftJoin(
+        users,
+        or(eq(users.id, waitlistEntries.userId), eq(users.email, waitlistEntries.email))
+      )
+      .orderBy(desc(waitlistEntries.createdAt))
+      .limit(limit)
+      .offset(offset);
+    const [{ total }] = await db
+      .select({ total: sql<number>`count(*)` })
+      .from(waitlistEntries);
+    return c.json({
+      ok: true,
+      total: Number(total),
+      entries: rows.map((r) => ({
+        id: r.id,
+        email: r.email,
+        planInterest: r.planInterest,
+        message: r.message,
+        mailedAt: r.mailedAt,
+        createdAt: r.createdAt,
+        user: r.userId
+          ? {
+              id: r.userId,
+              displayName: r.userDisplayName,
+              username: r.userUsername,
+              email: r.userEmail,
+              avatarUrl: r.userAvatarUrl
+            }
+          : null
+      }))
+    });
+  } catch (err) {
+    console.error('admin/waitlist failed:', err instanceof Error ? err.message : 'unknown error');
+    return c.json({ ok: false, error: 'Could not load the waitlist.' }, 500);
+  }
+});
+
+app.post('/api/admin/waitlist/:id/mail', async (c) => {
+  const denied = await requireAdmin(c);
+  if (denied) return denied;
+  const body = await c.req.json().catch(() => ({}));
+  const subject = str(body.subject);
+  const text = str(body.body);
+  if (!subject || subject.length > MAX_MAIL_SUBJECT) {
+    return c.json({ ok: false, error: 'Subject is required and must be 200 characters or fewer.' }, 400);
+  }
+  if (!text || text.length > MAX_MAIL_BODY) {
+    return c.json({ ok: false, error: 'Mail body is required and must be 5000 characters or fewer.' }, 400);
+  }
+  const env = c.env as
+    | { RESEND_API_KEY?: string; MAIL_FROM?: string }
+    | undefined;
+  const apiKey = env?.RESEND_API_KEY ?? process.env.RESEND_API_KEY;
+  const from = env?.MAIL_FROM ?? process.env.MAIL_FROM;
+  if (!apiKey || !from) {
+    return c.json({ ok: false, error: 'Mail is not configured.' }, 503);
+  }
+  try {
+    const db = getDb();
+    const [entry] = await db
+      .select({ id: waitlistEntries.id, email: waitlistEntries.email })
+      .from(waitlistEntries)
+      .where(eq(waitlistEntries.id, c.req.param('id')))
+      .limit(1);
+    if (!entry) {
+      return c.json({ ok: false, error: 'Waitlist entry not found.' }, 404);
+    }
+    const sent = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({ from, to: [entry.email], subject, text }),
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (!sent.ok) {
+      console.error(`admin/waitlist mail failed: provider status ${sent.status}`);
+      return c.json({ ok: false, error: 'Mail provider rejected the message.' }, 502);
+    }
+    const mailedAt = new Date().toISOString();
+    await db
+      .update(waitlistEntries)
+      .set({ mailedAt })
+      .where(eq(waitlistEntries.id, entry.id));
+    return c.json({ ok: true, mailedAt });
+  } catch (err) {
+    console.error('admin/waitlist mail failed:', err instanceof Error ? err.message : 'unknown error');
+    return c.json({ ok: false, error: 'Could not send mail.' }, 500);
+  }
+});
 
 // ---- Credits (port of apps/web /api/credits/*) ----
 app.get('/api/credits/balance', async (c) => {
