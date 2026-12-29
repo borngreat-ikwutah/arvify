@@ -16,6 +16,7 @@ import { Route as ConvertRouteImport } from './routes/convert'
 import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as FaqRouteImport } from './routes/faq'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as HomeRouteImport } from './routes/home'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
 import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as SafeSharingRouteImport } from './routes/safe-sharing'
@@ -82,6 +83,11 @@ const FaqRoute = FaqRouteImport.update({
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HomeRoute = HomeRouteImport.update({
+  id: '/home',
+  path: '/home',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HowItWorksRoute = HowItWorksRouteImport.update({
@@ -262,6 +268,7 @@ export interface FileRoutesByFullPath {
   '/credits': typeof CreditsRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/home': typeof HomeRoute
   '/how-it-works': typeof HowItWorksRoute
   '/marketplace': typeof MarketplaceRoute
   '/safe-sharing': typeof SafeSharingRoute
@@ -303,6 +310,7 @@ export interface FileRoutesByTo {
   '/credits': typeof CreditsRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/home': typeof HomeRoute
   '/how-it-works': typeof HowItWorksRoute
   '/marketplace': typeof MarketplaceRoute
   '/safe-sharing': typeof SafeSharingRoute
@@ -345,6 +353,7 @@ export interface FileRoutesById {
   '/credits': typeof CreditsRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/home': typeof HomeRoute
   '/how-it-works': typeof HowItWorksRoute
   '/marketplace': typeof MarketplaceRoute
   '/safe-sharing': typeof SafeSharingRoute
@@ -388,6 +397,7 @@ export interface FileRouteTypes {
     | '/credits'
     | '/faq'
     | '/forgot-password'
+    | '/home'
     | '/how-it-works'
     | '/marketplace'
     | '/safe-sharing'
@@ -429,6 +439,7 @@ export interface FileRouteTypes {
     | '/credits'
     | '/faq'
     | '/forgot-password'
+    | '/home'
     | '/how-it-works'
     | '/marketplace'
     | '/safe-sharing'
@@ -470,6 +481,7 @@ export interface FileRouteTypes {
     | '/credits'
     | '/faq'
     | '/forgot-password'
+    | '/home'
     | '/how-it-works'
     | '/marketplace'
     | '/safe-sharing'
@@ -512,6 +524,7 @@ export interface RootRouteChildren {
   CreditsRoute: typeof CreditsRoute
   FaqRoute: typeof FaqRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
+  HomeRoute: typeof HomeRoute
   HowItWorksRoute: typeof HowItWorksRoute
   MarketplaceRoute: typeof MarketplaceRoute
   SafeSharingRoute: typeof SafeSharingRoute
@@ -595,6 +608,13 @@ declare module '@tanstack/react-router' {
       path: '/forgot-password'
       fullPath: '/forgot-password'
       preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/home': {
+      id: '/home'
+      path: '/home'
+      fullPath: '/home'
+      preLoaderRoute: typeof HomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/how-it-works': {
@@ -832,6 +852,7 @@ const rootRouteChildren: RootRouteChildren = {
   CreditsRoute: CreditsRoute,
   FaqRoute: FaqRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
+  HomeRoute: HomeRoute,
   HowItWorksRoute: HowItWorksRoute,
   MarketplaceRoute: MarketplaceRoute,
   SafeSharingRoute: SafeSharingRoute,

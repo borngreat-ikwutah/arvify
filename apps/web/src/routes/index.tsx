@@ -1,22 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { LandingPage } from '@/features/landing/LandingPage';
+import { landingHead } from '@/features/landing/routeMeta';
+import { WaitlistPage } from '@/features/waitlist/WaitlistPage';
 
-const DESCRIPTION =
-  'Create AI workflows in plain English, move them between tools like Make and n8n, and share them safely without sharing your API keys.';
-
+// Temporary waitlist mode: `/` is the waitlist; the landing lives at /home.
 export const Route = createFileRoute('/')({
   ssr: false,
-  head: () => ({
-    meta: [
-      { title: 'Arvify — Build, Convert & Share AI Workflows Safely' },
-      { name: 'description', content: DESCRIPTION },
-      { property: 'og:title', content: 'Arvify — Build, Convert & Share AI Workflows Safely' },
-      { property: 'og:description', content: DESCRIPTION },
-      { property: 'og:type', content: 'website' },
-      { name: 'twitter:card', content: 'summary_large' },
-      { name: 'twitter:title', content: 'Arvify — Build, Convert & Share AI Workflows Safely' },
-      { name: 'twitter:description', content: DESCRIPTION },
-    ],
-  }),
-  component: () => <LandingPage currentPath="/" />,
+  head: () =>
+    landingHead(
+      'Join the waitlist · Arvify',
+      'Get early access to Arvify Pro. Convert workflows between Make, n8n, Zapier, and Dify, and share them safely.',
+    ),
+  component: WaitlistPage,
 });

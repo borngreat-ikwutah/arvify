@@ -4,6 +4,13 @@ main = ".output/server/index.mjs"
 compatibility_date = "2025-06-01"
 compatibility_flags = ["nodejs_compat"]
 
+# Custom domain (temporary waitlist mode serves `/` at the root):
+# replace YOUR-DOMAIN with the zone in the Cloudflare account, e.g. arvify.app.
+# The deploy token (GitHub secret CLOUDFLARE_API_TOKEN, account owner's) needs
+# Workers Scripts: Edit + Zone DNS: Edit + Zone Zone: Read for this domain.
+# Uncomment after setting the real domain:
+# routes = [{ pattern = "YOUR-DOMAIN", custom_domain = true }]
+
 [assets]
 directory = ".output/public"
 binding = "ASSETS"
