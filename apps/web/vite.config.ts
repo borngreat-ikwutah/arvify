@@ -9,16 +9,24 @@ export default defineConfig(() => {
   return {
     // tanstackStart() must come before the React plugin; nitro() emits the
     // Node production server at .output/server/index.mjs.
-    // traceDeps keeps firebase-admin/@google/genai out of the Nitro bundle:
-    // @google-cloud/firestore (CJS) breaks when bundled as ESM (__dirname).
+    // traceDeps keeps @google/genai out of the Nitro bundle on Node builds.
     plugins: [
       tanstackStart(),
       nitro({
         // Default: Node server (.output/server/index.mjs for `bun run start`).
         // DEPLOY_TARGET=cloudflare (used by `bun run deploy`) switches Nitro to
         // the Workers preset; wrangler.toml serves .output/server + assets.
+        // On Workers the genai library is inlined (with the node:fs stub
+        // aliased below) because workerd has no filesystem and cannot load
+        // the traced externals. Node builds keep it traced.
         preset: process.env.DEPLOY_TARGET === 'cloudflare' ? 'cloudflare-module' : undefined,
-        traceDeps: ['firebase-admin', '@google-cloud/firestore', '@google/genai'],
+        traceDeps:
+          process.env.DEPLOY_TARGET === 'cloudflare'
+            ? []
+            : ['@google/genai'],
+        ...(process.env.DEPLOY_TARGET === 'cloudflare'
+          ? { externals: { inline: ['@google/genai'] } }
+          : {})
       }),
       react(),
       tailwindcss(),
@@ -28,6 +36,18 @@ export default defineConfig(() => {
       alias: [
         { find: /^@root\//, replacement: path.resolve(import.meta.dirname, '.') + '/' },
         { find: /^@\//, replacement: path.resolve(import.meta.dirname, 'src') + '/' },
+        ...(process.env.DEPLOY_TARGET === 'cloudflare'
+          ? [
+              {
+                find: /^node:fs(\/promises)?$/,
+                replacement: path.resolve(import.meta.dirname, 'src/server/workers/nodeFsStub.ts')
+              },
+              {
+                find: /^fs(\/promises)?$/,
+                replacement: path.resolve(import.meta.dirname, 'src/server/workers/nodeFsStub.ts')
+              }
+            ]
+          : [])
       ],
       tsconfigPaths: true,
     },

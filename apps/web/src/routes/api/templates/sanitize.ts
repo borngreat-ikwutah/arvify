@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { redactContent, scanContent } from '@/server/secretScanner';
-import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
+import { verifySessionBearer } from '@/server/session.server';
 import { clientIp, isRateLimited, jsonResponse } from '@/server/http.server';
 
 export const Route = createFileRoute('/api/templates/sanitize')({
@@ -8,7 +8,7 @@ export const Route = createFileRoute('/api/templates/sanitize')({
     handlers: {
       POST: async ({ request }) => {
         try {
-          const caller = await verifyFirebaseBearerToken(request);
+          const caller = await verifySessionBearer(request);
           const rateKey = caller?.uid || clientIp(request);
           if (isRateLimited(rateKey)) {
             return jsonResponse(

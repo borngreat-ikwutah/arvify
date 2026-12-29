@@ -48,18 +48,18 @@ export function LandingPage({ currentPath = '/' }: { currentPath?: string }) {
 
 function LandingPageInner({ currentPath = '/' }: { currentPath?: string }) {
   const navigate = useNavigate();
-  const { firebaseUser, userProfile, logout } = useAuth();
+  const { user, userProfile, logout } = useAuth();
   const [isDark, setIsDark] = useState<boolean>(getInitialIsDark);
   const [searchOpen, setSearchOpen] = useState(false);
   const userName =
-    userProfile?.name || firebaseUser?.displayName || firebaseUser?.email || null;
+    userProfile?.name || user?.name || user?.email || null;
   const [credits, setCredits] = useState(0);
   useEffect(() => {
-    const uid = firebaseUser?.uid ?? null;
+    const uid = user?.id ?? null;
     setActiveCreditsUser(uid);
     setCredits(getBalance(uid));
     return subscribeCredits(() => setCredits(getBalance(uid)));
-  }, [firebaseUser?.uid]);
+  }, [user?.id]);
 
   useEffect(() => {
     document.title = PAGE_TITLES[currentPath] ?? PAGE_TITLES['/'];

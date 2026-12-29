@@ -1,31 +1,11 @@
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth } from '@/shared/platform/firebase';
+import { authClient, toSessionUser, type SessionUser } from './apiAuth';
 
-/**
- * Single-read session probe for route guards (TanStack beforeLoad).
- * Resolves with the first auth-state emission; concurrent callers share
- * one in-flight promise instead of each subscribing separately.
- */
-let inFlight: Promise<User | null> | null = null;
-
-export function getCurrentUserOnce(): Promise<User | null> {
-  if (!inFlight) {
-    inFlight = new Promise<User | null>((resolve) => {
-      const unsubscribe = onAuthStateChanged(
-        auth,
-        (user) => {
-          unsubscribe();
-          inFlight = null;
-          resolve(user);
-        },
-        () => {
-          inFlight = null;
-          resolve(null);
-        },
-      );
-    });
-  }
-  return inFlight;
+/** Single-read session probe for route guards (TanStack beforeLoad). */
+export function getCurrentUserOnce(): Promise<SessionUser | null> {
+  return authClient
+    .getSession()
+    .then((session) => (session.data?.user ? toSessionUser(session.data.user) : null))
+    .catch(() => null);
 }
 
 /** Only same-origin absolute paths are valid post-login targets. */

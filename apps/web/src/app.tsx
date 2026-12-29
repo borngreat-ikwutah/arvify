@@ -1,6 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { collection, doc, query, where, limit, onSnapshot } from 'firebase/firestore';
-import { db, testFirestoreConnection } from './shared/platform/firebase';
 import { AuthProvider, useAuth } from './features/auth/AuthContext';
 import { AuthModal } from './features/auth/AuthModal';
 import {
@@ -36,7 +34,11 @@ import {
   subscribeWorkspaceActivity,
   subscribeWorkspaceWorkflows,
   subscribeWorkspaceAgents,
-  subscribeSharedWorkspaceDoc
+  subscribeSharedWorkspaceDoc,
+  fetchVaultMetadata,
+  subscribeUserCollection,
+  subscribeUserWorkspaces,
+  subscribeUserWorkflows
 } from './shared/platform/firestoreData';
 import { STARTER_KNOWLEDGE_DOCS } from './features/knowledge/knowledgeChunker';
 import { generateHash, commitChanges, generateInitialsAvatar } from './features/repository/versionControl';
@@ -130,7 +132,7 @@ import {
 } from './shared/workItems';
 
 function DevMatrixApp() {
-  const { firebaseUser, userProfile, loading: authLoading, logout } = useAuth();
+  const { user, userProfile, loading: authLoading, logout } = useAuth();
 
   // Navigation State (Default to Automation-First Dashboard)
   const [activeSection, setActiveSection] = useState<string>('dashboard');
@@ -337,7 +339,7 @@ function DevMatrixApp() {
     });
   };
 
-  const isGuestMode = !firebaseUser;
+  const isGuestMode = !user;
   const { vaultGeminiKey, hasLockedVaultGeminiKey } = React.useMemo(
     () => findVaultGeminiKey(vaultSecrets, vaultDecryptedCache),
     [vaultSecrets, vaultDecryptedCache]
@@ -523,8 +525,6 @@ function DevMatrixApp() {
 
   // 1. Initial Connection Test & Public Share URL / Community Explore Hydration (accessible without sign-in)
   useEffect(() => {
-    testFirestoreConnection();
-
     const params = new URLSearchParams(window.location.search);
     const sharedWfId = params.get('workflow');
     const sharedWsId = params.get('workspace');
@@ -668,18 +668,18 @@ function DevMatrixApp() {
 
   // Keep credits synced with the signed-in user. The api grants the welcome bonus and daily refill.
   useEffect(() => {
-    const uid = firebaseUser?.uid ?? null;
+    const uid = user?.id ?? null;
     setActiveCreditsUser(uid);
     setCreditBalance(getBalance(uid));
 
     return subscribeCredits(() => {
-      setCreditBalance(getBalance(firebaseUser?.uid ?? null));
+      setCreditBalance(getBalance(user?.id ?? null));
     });
-  }, [firebaseUser?.uid]);
+  }, [user?.id]);
 
-  // 2. Real-time Firestore Listeners on Authenticated User
+  // Local store listeners for the signed-in user
   useEffect(() => {
-    if (!firebaseUser) {
+    if (!user) {
       setDataSyncStatus('idle');
       vaultMasterKeyRef.current = null;
       setVaultDecryptedCache({});
@@ -693,65 +693,28 @@ function DevMatrixApp() {
       bootstrapInitialUserData(userProfile);
     }
 
-    // A. Listen to User Workspaces & hydrate Git subcollections (blobs, commits, branches, PRs)
-    const qWorkspaces = query(collection(db, 'workspaces'), where('ownerId', '==', firebaseUser.uid));
-    const unsubWorkspaces = onSnapshot(
-      qWorkspaces,
-      (snap) => {
-        const loadedWs = snap.docs
-          .map((docSnap) => ({ ...(docSnap.data() as ProjectWorkspace), isDemo: false }))
-          .filter((w) => !isDemoWorkspace(w));
-        setWorkspaces((prev) => {
-          const byId = new Map<string, ProjectWorkspace>();
-          loadedWs.forEach((w) => byId.set(w.id, w));
-          prev
-            .filter((w) => !isDemoWorkspace(w) && w.ownerId && w.ownerId !== firebaseUser.uid)
-            .forEach((w) => {
-              if (!byId.has(w.id)) byId.set(w.id, w);
-            });
-          return Array.from(byId.values());
-        });
-        setActiveWorkspace((prev) => {
-          const found = loadedWs.find((w) => w.id === prev?.id);
-          if (found) return found;
-          if (prev && isDemoWorkspace(prev)) return prev;
-          return loadedWs[0];
-        });
+    const unsubWorkspaces = subscribeUserWorkspaces(user.id, (loadedWs) => {
+      const owned = loadedWs.filter((w) => !isDemoWorkspace(w));
+      setWorkspaces((prev) => {
+        const byId = new Map<string, ProjectWorkspace>();
+        owned.forEach((w) => byId.set(w.id, w));
+        prev
+          .filter((w) => !isDemoWorkspace(w) && w.ownerId && w.ownerId !== user.id)
+          .forEach((w) => {
+            if (!byId.has(w.id)) byId.set(w.id, w);
+          });
+        return Array.from(byId.values());
+      });
+      setActiveWorkspace((prev) => {
+        const found = owned.find((w) => w.id === prev?.id);
+        if (found) return found;
+        if (prev && isDemoWorkspace(prev)) return prev;
+        return owned[0];
+      });
+      setDataSyncStatus('synced');
+    });
 
-        if (loadedWs.length > 0) {
-          Promise.all(loadedWs.map((ws) => fetchRepositorySubcollections(ws)))
-            .then((hydratedList) => {
-              setWorkspaces((prev) => {
-                const byId = new Map<string, ProjectWorkspace>();
-                hydratedList.forEach((w) => byId.set(w.id, w));
-                prev
-                  .filter((w) => !isDemoWorkspace(w) && w.ownerId && w.ownerId !== firebaseUser.uid)
-                  .forEach((w) => {
-                    if (!byId.has(w.id)) byId.set(w.id, w);
-                  });
-                return Array.from(byId.values());
-              });
-              setActiveWorkspace((curr) => {
-                const match = hydratedList.find((w) => w.id === curr?.id);
-                if (match) return match;
-                if (curr && isDemoWorkspace(curr)) return curr;
-                return hydratedList[0];
-              });
-            })
-            .catch((hydrationErr) => {
-              console.warn('Subcollection hydration warning:', hydrationErr);
-            });
-        }
-        setDataSyncStatus('synced');
-      },
-      (err) => {
-        console.error('Workspaces snapshot error:', err);
-        setDataSyncStatus('offline');
-      }
-    );
-
-    // A2. Hydrate shared workspaces where user is a collaborator + pending email invites
-    fetchMemberWorkspaces(firebaseUser.uid)
+    fetchMemberWorkspaces(user.id)
       .then((sharedList) => {
         if (sharedList.length > 0) {
           setWorkspaces((prev) => {
@@ -764,144 +727,80 @@ function DevMatrixApp() {
       })
       .catch(() => {});
 
-    if (firebaseUser.email) {
-      listPendingInvitesForEmail(firebaseUser.email)
+    if (user.email) {
+      listPendingInvitesForEmail(user.email)
         .then((invites) => setPendingInvites(invites))
         .catch(() => {});
     } else {
       setPendingInvites([]);
     }
 
-    // C. Listen to Automation Workflows
-    const qWorkflows = query(collection(db, 'workflows'), where('ownerId', '==', firebaseUser.uid));
-    const unsubWorkflows = onSnapshot(
-      qWorkflows,
-      (snap) => {
-        const loadedWf = snap.docs
-          .map((docSnap) => ({ ...(docSnap.data() as N8nWorkflow), isDemo: false }))
-          .filter((w) => !isDemoWorkflow(w));
-        setWorkflows(loadedWf);
-      },
-      (err) => console.error('Workflows snapshot error:', err)
-    );
+    const unsubWorkflows = subscribeUserWorkflows(user.id, (loadedWf) => {
+      setWorkflows(
+        loadedWf.map((w) => ({ ...w, isDemo: false })).filter((w) => !isDemoWorkflow(w))
+      );
+    });
 
-    // D. Listen to User-Isolated Zero-Knowledge Vault Secrets
-    const vaultRef = collection(db, 'users', firebaseUser.uid, 'vault_secrets');
-    const unsubVault = onSnapshot(
-      vaultRef,
-      (snap) => {
-        const loadedSec = snap.docs
-          .map((docSnap) => ({
-            ...(docSnap.data() as VaultSecret),
-            isDemo: false
-          }))
-          .filter((s) => !isDemoVaultSecret(s));
-        setVaultSecrets(loadedSec);
-      },
-      (err) => console.error('Vault snapshot error:', err)
-    );
+    const unsubVault = subscribeUserCollection<VaultSecret>(user.id, 'vault_secrets', (loadedSec) => {
+      setVaultSecrets(
+        loadedSec.map((s) => ({ ...s, isDemo: false })).filter((s) => !isDemoVaultSecret(s))
+      );
+    });
 
-    // E. Listen to User Vault Canary / Metadata
-    const unsubMeta = onSnapshot(
-      doc(db, 'users', firebaseUser.uid, 'vault_metadata', 'canary'),
-      (docSnap) => {
-        if (docSnap.exists()) {
-          setVaultMetadata(docSnap.data() as VaultMetadata);
-        } else {
-          setVaultMetadata(null);
-        }
-      },
-      (err) => console.error('Vault metadata listener error:', err)
-    );
+    fetchVaultMetadata(user.id)
+      .then((meta) => setVaultMetadata(meta))
+      .catch(() => setVaultMetadata(null));
 
-    // F. Listen to Vault Security Audit Logs
-    const auditRef = query(collection(db, 'users', firebaseUser.uid, 'vault_audit_logs'), limit(50));
-    const unsubAudit = onSnapshot(
-      auditRef,
-      (snap) => {
-        const loadedLogs = snap.docs.map((docSnap) => docSnap.data() as VaultAuditLog);
-        loadedLogs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-        setAuditLogs(loadedLogs);
-      },
-      (err) => console.error('Vault audit logs listener error:', err)
-    );
+    const unsubAudit = subscribeUserCollection<VaultAuditLog>(user.id, 'vault_audit_logs', (loadedLogs) => {
+      setAuditLogs(
+        loadedLogs
+          .slice()
+          .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+          .slice(0, 50)
+      );
+    });
 
-    // G. Listen to User-Isolated Autonomous AI Agents
-    const agentsRef = collection(db, 'users', firebaseUser.uid, 'ai_agents');
-    const unsubAgents = onSnapshot(
-      agentsRef,
-      (snap) => {
-        const loadedAgents = snap.docs
-          .map((docSnap) => ({
-            ...(docSnap.data() as AIAgent),
-            isDemo: false
-          }))
-          .filter((a) => !isDemoAgent(a));
-        setAgents(loadedAgents);
-      },
-      (err) => console.error('AI Agents snapshot error:', err)
-    );
+    const unsubAgents = subscribeUserCollection<AIAgent>(user.id, 'ai_agents', (loadedAgents) => {
+      setAgents(
+        loadedAgents.map((a) => ({ ...a, isDemo: false })).filter((a) => !isDemoAgent(a))
+      );
+    });
 
-    // H. Listen to Execution Runs Telemetry
-    const runsRef = collection(db, 'users', firebaseUser.uid, 'execution_runs');
-    const unsubRuns = onSnapshot(
-      runsRef,
-      (snap) => {
-        const loadedRuns = snap.docs
-          .map((docSnap) => ({
-            ...(docSnap.data() as ExecutionRun),
-            isDemo: false
-          }))
-          .filter((r) => !isDemoExecutionRun(r));
-        loadedRuns.sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
-        setExecutionRuns(loadedRuns);
-      },
-      (err) => console.error('Execution runs snapshot error:', err)
-    );
+    const unsubRuns = subscribeUserCollection<ExecutionRun>(user.id, 'execution_runs', (loadedRuns) => {
+      const sorted = loadedRuns
+        .map((r) => ({ ...r, isDemo: false }))
+        .filter((r) => !isDemoExecutionRun(r));
+      sorted.sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+      setExecutionRuns(sorted);
+    });
 
-    // I. Listen to AI Assistant Conversations
-    const convRef = collection(db, 'users', firebaseUser.uid, 'ai_conversations');
-    const unsubConv = onSnapshot(
-      convRef,
-      (snap) => {
-        const loadedConv = snap.docs.map((docSnap) => docSnap.data() as AiConversation);
-        loadedConv.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-        setConversations(loadedConv);
-      },
-      (err) => console.error('AI conversations snapshot error:', err)
-    );
+    const unsubConv = subscribeUserCollection<AiConversation>(user.id, 'ai_conversations', (loadedConv) => {
+      const sorted = loadedConv.slice();
+      sorted.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      setConversations(sorted);
+    });
 
-    // J. Listen to User-Isolated Knowledge Base Docs (Global & Repo-linked)
-    const kbRef = query(
-      collection(db, 'users', firebaseUser.uid, 'knowledge_docs'),
-      where('ownerId', '==', firebaseUser.uid)
-    );
-    const unsubKnowledge = onSnapshot(
-      kbRef,
-      (snap) => {
-        const loadedKb = snap.docs.map((docSnap) => docSnap.data() as KnowledgeDocument);
-        loadedKb.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-        setUserKnowledgeDocs(loadedKb);
-      },
-      (err) => console.error('Knowledge Base snapshot error:', err)
-    );
+    const unsubKnowledge = subscribeUserCollection<KnowledgeDocument>(user.id, 'knowledge_docs', (loadedKb) => {
+      const owned = loadedKb.filter((d) => d.ownerId === user.id);
+      owned.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      setUserKnowledgeDocs(owned);
+    });
 
     return () => {
       unsubWorkspaces();
       unsubWorkflows();
       unsubVault();
-      unsubMeta();
       unsubAudit();
       unsubAgents();
       unsubRuns();
       unsubConv();
       unsubKnowledge();
     };
-  }, [firebaseUser, userProfile]);
+  }, [user, userProfile]);
 
   // Hydrate shared repository knowledge docs & live real-time collab listeners when active workspace changes
   useEffect(() => {
-    if (!firebaseUser || !activeWorkspace?.id) {
+    if (!user || !activeWorkspace?.id) {
       setWorkspacePresence([]);
       setWorkspaceActivity([]);
       return;
@@ -953,17 +852,17 @@ function DevMatrixApp() {
       unsubPresence();
       unsubActivity();
     };
-  }, [firebaseUser, activeWorkspace?.id]);
+  }, [user, activeWorkspace?.id]);
 
   // Real-time presence heartbeat while viewing/editing an authenticated workspace
   useEffect(() => {
-    if (!firebaseUser || !activeWorkspace?.id || isDemoWorkspace(activeWorkspace)) return;
+    if (!user || !activeWorkspace?.id || isDemoWorkspace(activeWorkspace)) return;
 
     const currentWf = [...workflows, ...EXAMPLE_WORKFLOWS].find((w) => w.id === selectedWorkflowId) || workflows[0];
     const sendPresence = () => {
       upsertWorkspacePresence(activeWorkspace.id, {
-        uid: firebaseUser.uid,
-        displayName: userProfile?.name || firebaseUser.displayName || firebaseUser.email || 'Collaborator',
+        uid: user.id,
+        displayName: userProfile?.name || user.name || user.email || 'Collaborator',
         avatar: userProfile?.avatar,
         workflowId: currentWf?.id,
         workflowName: currentWf?.name,
@@ -976,13 +875,13 @@ function DevMatrixApp() {
     const intervalId = window.setInterval(sendPresence, 45_000);
     return () => {
       window.clearInterval(intervalId);
-      removeWorkspacePresence(activeWorkspace.id, firebaseUser.uid);
+      removeWorkspacePresence(activeWorkspace.id, user.id);
     };
-  }, [firebaseUser, activeWorkspace?.id, activeSection, selectedWorkflowId, userProfile?.name]);
+  }, [user, activeWorkspace?.id, activeSection, selectedWorkflowId, userProfile?.name]);
 
   const handleSelectWorkspace = (ws: ProjectWorkspace) => {
     setActiveWorkspace(ws);
-    if (firebaseUser && !isDemoWorkspace(ws)) {
+    if (user && !isDemoWorkspace(ws)) {
       fetchRepositorySubcollections(ws)
         .then((hydrated) => {
           setWorkspaces((prev) => prev.map((w) => (w.id === hydrated.id ? hydrated : w)));
@@ -1014,8 +913,8 @@ function DevMatrixApp() {
       markProjectUnopened(normalizedWs.id);
     }
 
-    if (firebaseUser) {
-      await persistWorkspace(normalizedWs, firebaseUser.uid);
+    if (user) {
+      await persistWorkspace(normalizedWs, user.id);
     }
     addActivity('workspace', 'persisted', `Saved autoship "${normalizedWs.name}"`);
     showToast(`Autoship "${normalizedWs.name}" saved`);
@@ -1027,7 +926,7 @@ function DevMatrixApp() {
       id: `ws_fork_${Date.now()}`,
       name: `${sourceWs.name} (Fork)`,
       slug: `${sourceWs.slug || 'repo'}-fork`,
-      ownerId: firebaseUser?.uid || 'usr_dev_01',
+      ownerId: user?.id || 'usr_dev_01',
       ownerName: userProfile?.name || 'Alex Rivera',
       visibility: 'private',
       isPublic: false,
@@ -1045,14 +944,14 @@ function DevMatrixApp() {
   };
 
   const handleAcceptUserInvite = async (invite: WorkspaceInvite) => {
-    if (!firebaseUser || !invite.workspaceId) return;
+    if (!user || !invite.workspaceId) return;
     await acceptInvite(invite.workspaceId, invite.id, {
-      uid: firebaseUser.uid,
-      displayName: userProfile?.name || firebaseUser.displayName || firebaseUser.email || 'Collaborator',
-      email: firebaseUser.email || invite.email
+      uid: user.id,
+      displayName: userProfile?.name || user.name || user.email || 'Collaborator',
+      email: user.email || invite.email
     });
     setPendingInvites((prev) => prev.filter((i) => i.id !== invite.id));
-    const sharedList = await fetchMemberWorkspaces(firebaseUser.uid);
+    const sharedList = await fetchMemberWorkspaces(user.id);
     if (sharedList.length > 0) {
       setWorkspaces((prev) => {
         const byId = new Map<string, ProjectWorkspace>();
@@ -1071,10 +970,10 @@ function DevMatrixApp() {
     targetWorkspaceId?: string
   ) => {
     const wsId = targetWorkspaceId || activeWorkspace?.id;
-    if (!firebaseUser || !wsId || EXAMPLE_WORKSPACES.some((e) => e.id === wsId)) return;
+    if (!user || !wsId || EXAMPLE_WORKSPACES.some((e) => e.id === wsId)) return;
     logWorkspaceActivity(wsId, {
-      actorId: firebaseUser.uid,
-      actorName: userProfile?.name || firebaseUser.displayName || firebaseUser.email || 'Team Member',
+      actorId: user.id,
+      actorName: userProfile?.name || user.name || user.email || 'Team Member',
       actorAvatar: userProfile?.avatar,
       action,
       targetName,
@@ -1090,7 +989,7 @@ function DevMatrixApp() {
       id: clonedId,
       workspaceId: targetWsId,
       name: `${sourceWf.name} (Copy)`,
-      ownerId: firebaseUser?.uid || 'usr_dev_01',
+      ownerId: user?.id || 'usr_dev_01',
       ownerName: userProfile?.name || 'Alex Rivera',
       visibility: 'private',
       isPublic: false,
@@ -1118,7 +1017,7 @@ function DevMatrixApp() {
   ): Promise<{ ok: boolean; shareUrl?: string; findings?: any[]; error?: string }> => {
     const shareUrl = `${window.location.origin}/?workflow=${encodeURIComponent(wf.id)}`;
 
-    if (!firebaseUser) {
+    if (!user) {
       if (!isDemoWorkflow(wf)) {
         const updatedLocal: N8nWorkflow = {
           ...wf,
@@ -1237,8 +1136,8 @@ function DevMatrixApp() {
       return [normalizedSecret, ...prev];
     });
 
-    if (firebaseUser) {
-      await persistVaultSecret(normalizedSecret, firebaseUser.uid);
+    if (user) {
+      await persistVaultSecret(normalizedSecret, user.id);
     }
     addActivity('vault', 'encrypted', `Saved secret key "${normalizedSecret.name}"`);
     showToast(`Key "${normalizedSecret.name}" encrypted & saved`);
@@ -1246,18 +1145,18 @@ function DevMatrixApp() {
 
   const handleDeleteVaultSecret = async (id: string) => {
     setVaultSecrets((prev) => prev.filter((s) => s.id !== id));
-    if (firebaseUser) {
-      await removeVaultSecret(id, firebaseUser.uid);
+    if (user) {
+      await removeVaultSecret(id, user.id);
     }
     showToast('secret purged from vault');
   };
 
   const handleInitializeVault = async (metadata: VaultMetadata, initialSecret?: VaultSecret) => {
     setVaultMetadata(metadata);
-    if (firebaseUser) {
-      await persistVaultMetadata(metadata, firebaseUser.uid);
+    if (user) {
+      await persistVaultMetadata(metadata, user.id);
       if (initialSecret) {
-        await persistVaultSecret(initialSecret, firebaseUser.uid);
+        await persistVaultSecret(initialSecret, user.id);
       }
     }
     showToast('master vault security canary initialized');
@@ -1265,16 +1164,16 @@ function DevMatrixApp() {
 
   const handleAddAuditLog = async (log: VaultAuditLog) => {
     setAuditLogs((prev) => [log, ...prev]);
-    if (firebaseUser) {
-      await persistVaultAuditLog(log, firebaseUser.uid);
+    if (user) {
+      await persistVaultAuditLog(log, user.id);
     }
   };
 
   const handleRestoreBackup = async (restoredSecrets: VaultSecret[]) => {
     setVaultSecrets(restoredSecrets);
-    if (firebaseUser) {
+    if (user) {
       for (const s of restoredSecrets) {
-        await persistVaultSecret(s, firebaseUser.uid);
+        await persistVaultSecret(s, user.id);
       }
     }
     showToast(`restored ${restoredSecrets.length} credentials to vault`);
@@ -1340,8 +1239,8 @@ function DevMatrixApp() {
       handleSaveWorkspace(updatedWorkspace);
     }
 
-    if (firebaseUser) {
-      await persistWorkflow(normalizedWf, firebaseUser.uid);
+    if (user) {
+      await persistWorkflow(normalizedWf, user.id);
     }
     recordCollabActivity('workflow_updated', normalizedWf.name, `${normalizedWf.nodes.length} steps`, normalizedWf.workspaceId);
     addActivity('automation', 'executed', `Saved workflow "${normalizedWf.name}"`);
@@ -1349,8 +1248,8 @@ function DevMatrixApp() {
 
   const handleDeleteWorkflow = async (workflowId: string) => {
     setWorkflows((prev) => prev.filter((w) => w.id !== workflowId));
-    if (firebaseUser) {
-      await removeWorkflow(workflowId, firebaseUser.uid);
+    if (user) {
+      await removeWorkflow(workflowId, user.id);
     }
     showToast('Workflow deleted');
   };
@@ -1358,8 +1257,8 @@ function DevMatrixApp() {
   const handleRecordExecutionRun = async (run: ExecutionRun) => {
     const normalizedRun: ExecutionRun = { ...run, isDemo: false };
     setExecutionRuns((prev) => [normalizedRun, ...prev]);
-    if (firebaseUser) {
-      await persistExecutionRun(normalizedRun, firebaseUser.uid);
+    if (user) {
+      await persistExecutionRun(normalizedRun, user.id);
     }
   };
 
@@ -1447,8 +1346,8 @@ function DevMatrixApp() {
       handleSaveWorkspace(updatedWorkspace);
     }
 
-    if (firebaseUser) {
-      await persistAiAgent(normalizedAgent, firebaseUser.uid);
+    if (user) {
+      await persistAiAgent(normalizedAgent, user.id);
     }
     recordCollabActivity('agent_updated', normalizedAgent.name, normalizedAgent.model, normalizedAgent.workspaceId);
     addActivity('agents', 'configured', `Updated AI assistant "${normalizedAgent.name}"`);
@@ -1457,8 +1356,8 @@ function DevMatrixApp() {
 
   const handleDeleteAgent = async (agentId: string) => {
     setAgents((prev) => prev.filter((a) => a.id !== agentId));
-    if (firebaseUser) {
-      await removeAiAgent(agentId, firebaseUser.uid);
+    if (user) {
+      await removeAiAgent(agentId, user.id);
     }
     showToast('Assistant deleted');
   };
@@ -1474,8 +1373,8 @@ function DevMatrixApp() {
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || `project-${Date.now()}`;
-    const ownerName = userProfile?.name || firebaseUser?.displayName || 'Alex Rivera';
-    const ownerId = firebaseUser?.uid || userProfile?.id || 'usr_dev_01';
+    const ownerName = userProfile?.name || user?.name || 'Alex Rivera';
+    const ownerId = user?.id || userProfile?.id || 'usr_dev_01';
     const readmeText = `# ${name}\n\n${description}\n\n## Quick Start\n- Open Automation Studio to add visual steps.\n- Invite teammates from the Team tab.\n`;
 
     const newWs: ProjectWorkspace = {
@@ -1501,7 +1400,7 @@ function DevMatrixApp() {
           id: `wm_${Date.now()}`,
           userId: ownerId,
           name: ownerName,
-          email: firebaseUser?.email || userProfile?.email || 'creator@arvify.app',
+          email: user?.email || userProfile?.email || 'creator@arvify.app',
           avatar: userProfile?.avatar || generateInitialsAvatar(ownerName),
           role: 'owner',
           joinedAt: nowIso.slice(0, 10)
@@ -1553,7 +1452,7 @@ function DevMatrixApp() {
       sourcePlatform: 'arvify',
       visibility: 'private',
       isPublic: false,
-      ownerId: firebaseUser?.uid || userProfile?.id || 'usr_dev_01',
+      ownerId: user?.id || userProfile?.id || 'usr_dev_01',
       ownerName: userProfile?.name || 'Alex Rivera',
       nodes: [
         {
@@ -1644,7 +1543,7 @@ function DevMatrixApp() {
     );
 
     const author = {
-      id: userProfile?.id || firebaseUser?.uid || 'usr_dev_01',
+      id: userProfile?.id || user?.id || 'usr_dev_01',
       name: userProfile?.name || 'Lead Builder',
       avatar: userProfile?.avatar || generateInitialsAvatar(userProfile?.name || 'Lead Builder')
     };
@@ -1685,7 +1584,7 @@ function DevMatrixApp() {
     );
 
     const author = {
-      id: userProfile?.id || firebaseUser?.uid || 'usr_dev_01',
+      id: userProfile?.id || user?.id || 'usr_dev_01',
       name: userProfile?.name || 'Lead Builder',
       avatar: userProfile?.avatar || generateInitialsAvatar(userProfile?.name || 'Lead Builder')
     };
@@ -1714,23 +1613,23 @@ function DevMatrixApp() {
       }
       return [conv, ...prev];
     });
-    if (firebaseUser) {
-      await persistAiConversation(conv, firebaseUser.uid);
+    if (user) {
+      await persistAiConversation(conv, user.id);
     }
   };
 
   const handleDeleteConversation = async (convId: string) => {
     setConversations((prev) => prev.filter((c) => c.id !== convId));
-    if (firebaseUser) {
-      await removeAiConversation(convId, firebaseUser.uid);
+    if (user) {
+      await removeAiConversation(convId, user.id);
     }
     showToast('Conversation removed');
   };
 
   const handleAttachDocToWorkspace = async (docItem: WorkflowDocumentation) => {
     if (!activeWorkspace || isDemoWorkspace(activeWorkspace)) {
-      if (firebaseUser) {
-        await persistWorkflowDoc(docItem, firebaseUser.uid);
+      if (user) {
+        await persistWorkflowDoc(docItem, user.id);
       }
       showToast('Guide saved! Create an autoship to attach repository files.');
       return;
@@ -1757,8 +1656,8 @@ function DevMatrixApp() {
       updatedAt: new Date().toISOString()
     });
 
-    if (firebaseUser) {
-      await persistWorkflowDoc(docItem, firebaseUser.uid);
+    if (user) {
+      await persistWorkflowDoc(docItem, user.id);
     }
     showToast(`Documentation for "${docItem.workflowName}" attached to repository`);
   };
@@ -1778,8 +1677,8 @@ function DevMatrixApp() {
       }
       return [normalizedDoc, ...prev];
     });
-    if (firebaseUser) {
-      await persistKnowledgeDoc(normalizedDoc, firebaseUser.uid);
+    if (user) {
+      await persistKnowledgeDoc(normalizedDoc, user.id);
     }
     addActivity('knowledge', 'indexed', `Added help guide "${normalizedDoc.title}"`);
     showToast(`Saved "${normalizedDoc.title}"`);
@@ -1788,8 +1687,8 @@ function DevMatrixApp() {
   const handleDeleteKnowledgeDoc = async (docId: string, workspaceId?: string) => {
     setUserKnowledgeDocs((prev) => prev.filter((d) => d.id !== docId));
     setSharedRepoKnowledgeDocs((prev) => prev.filter((d) => d.id !== docId));
-    if (firebaseUser) {
-      await removeKnowledgeDoc(docId, firebaseUser.uid, workspaceId);
+    if (user) {
+      await removeKnowledgeDoc(docId, user.id, workspaceId);
     }
     showToast('Knowledge Base article deleted');
   };
@@ -1809,7 +1708,7 @@ function DevMatrixApp() {
     const filePath = `docs/${slug}.md`;
 
     const author = {
-      id: userProfile?.id || firebaseUser?.uid || 'usr_dev_01',
+      id: userProfile?.id || user?.id || 'usr_dev_01',
       name: userProfile?.name || 'Lead Builder',
       avatar: userProfile?.avatar || generateInitialsAvatar(userProfile?.name || 'Lead Builder')
     };
@@ -1962,10 +1861,10 @@ function DevMatrixApp() {
         />
 
         {/* Cloud Sync & Dismissible Guest Mode Banner */}
-        {(firebaseUser || !isGuestBannerDismissed) && (
+        {(user || !isGuestBannerDismissed) && (
           <div
             className={`px-3 sm:px-6 py-2 backdrop-blur-xs border-b flex flex-wrap items-center justify-between gap-2 text-xs transition-colors ${
-              firebaseUser
+              user
                 ? 'bg-[#f5f0e7]/90 dark:bg-[#161e16]/90 border-[#e5dcd0] dark:border-[#243023] text-[#50584b] dark:text-[#a3b2a0]'
                 : 'bg-[#fdf7ec] dark:bg-[#231d13] border-[#ead8ba] dark:border-[#493a21] text-[#5a4220] dark:text-[#ebd0a4]'
             }`}
@@ -1973,15 +1872,15 @@ function DevMatrixApp() {
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
-                  firebaseUser ? 'bg-[#1f7a67] dark:bg-[#38b296]' : 'bg-[#b4691e] dark:bg-[#e29a4b]'
+                  user ? 'bg-[#1f7a67] dark:bg-[#38b296]' : 'bg-[#b4691e] dark:bg-[#e29a4b]'
                 }`}
               />
-              {firebaseUser ? (
+              {user ? (
                 <span className="flex items-center gap-1.5 text-[#1c221b] dark:text-[#e1ebe0] truncate">
                   <span className="font-semibold">Cloud Save On</span>
                   <span className="text-[#8e988b]">·</span>
                   <span className="text-[#852137] dark:text-[#f092a8] font-medium truncate">
-                    {firebaseUser.email || firebaseUser.uid.substring(0, 8)}
+                    {user.email || user.id.substring(0, 8)}
                   </span>
                 </span>
               ) : (
@@ -1991,7 +1890,7 @@ function DevMatrixApp() {
               )}
             </div>
 
-            {!firebaseUser && (
+            {!user && (
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
@@ -2170,7 +2069,7 @@ function DevMatrixApp() {
               onRecordExecutionRun={handleRecordExecutionRun}
               onAttachDocToWorkspace={handleAttachDocToWorkspace}
               onSaveCustomTemplate={handleSaveCustomTemplate}
-              userId={firebaseUser?.uid}
+              userId={user?.id}
               workspaces={workspaces}
               activeWorkspace={activeWorkspace}
               onSelectWorkspace={(ws) => {
@@ -2191,7 +2090,7 @@ function DevMatrixApp() {
               onCloneWorkflow={handleCloneWorkflow}
               onShareWorkflow={handleShareWorkflow}
               workspacePresence={workspacePresence}
-              currentUserId={firebaseUser?.uid}
+              currentUserId={user?.id}
               isGuestMode={isGuestMode}
               hasAiKey={Boolean(vaultGeminiKey || serverHasGeminiKey !== false)}
               hasLockedVaultGeminiKey={hasLockedVaultGeminiKey}
@@ -2394,8 +2293,8 @@ function DevMatrixApp() {
               documents={knowledgeDocs}
               workspaces={workspaces}
               activeWorkspace={activeWorkspace}
-              currentUserId={firebaseUser?.uid || userProfile?.id || 'usr_dev_01'}
-              currentUserName={userProfile?.name || firebaseUser?.displayName || 'Arvify Engineer'}
+              currentUserId={user?.id || userProfile?.id || 'usr_dev_01'}
+              currentUserName={userProfile?.name || user?.name || 'Arvify Engineer'}
               onSaveDocument={handleSaveKnowledgeDoc}
               onDeleteDocument={handleDeleteKnowledgeDoc}
               onSyncDocToRepo={handleSyncKnowledgeDocToRepo}
@@ -2501,7 +2400,7 @@ function DevMatrixApp() {
               onAddAuditLog={handleAddAuditLog}
               onInitializeVault={handleInitializeVault}
               onRestoreBackup={handleRestoreBackup}
-              currentUserName={userProfile?.name || firebaseUser?.displayName || 'engineer'}
+              currentUserName={userProfile?.name || user?.name || 'engineer'}
               sessionMasterKey={vaultMasterKeyRef.current}
               sessionDecryptedCache={vaultDecryptedCache}
               isSessionUnlocked={isVaultUnlocked}

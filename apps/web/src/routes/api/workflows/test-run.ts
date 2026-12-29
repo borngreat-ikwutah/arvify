@@ -5,7 +5,7 @@ import {
   resolveGeminiApiKey,
 } from '@/server/gemini.server';
 import { jsonResponse } from '@/server/http.server';
-import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
+import { verifySessionBearer } from '@/server/session.server';
 
 type TestNode = {
   id: string;
@@ -26,7 +26,7 @@ export const Route = createFileRoute('/api/workflows/test-run')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const caller = await verifyFirebaseBearerToken(request);
+        const caller = await verifySessionBearer(request);
         if (!caller) {
           return jsonResponse(
             { ok: false, error: 'Sign in to run workflow tests.' },

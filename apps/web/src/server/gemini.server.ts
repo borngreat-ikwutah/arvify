@@ -245,7 +245,7 @@ export function classifyGeminiError(err: unknown): {
 const aiRateLimits = new Map<string, number[]>();
 
 /**
- * AI rate limit (30/min). Callers that already verified a Firebase token
+ * AI rate limit (30/min). Callers that already verified a session token
  * pass `caller.uid` so the bucket is per-user and cannot be spoofed or
  * shared via a NAT'd IP; the client-IP bucket remains the fallback for
  * unauthenticated legacy callers.

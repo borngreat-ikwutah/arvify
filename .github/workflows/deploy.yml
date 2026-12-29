@@ -67,6 +67,7 @@ jobs:
         working-directory: apps/web
         env:
           DEPLOY_TARGET: cloudflare
+          VITE_API_URL: https://arvify-api.arvify.workers.dev
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

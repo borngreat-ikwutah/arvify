@@ -68,7 +68,6 @@ import {
   generateInitialsAvatar,
   scanContentForSecrets
 } from './versionControl';
-import { auth } from '@/shared/platform/firebase';
 import { authedFetch } from '@/features/auth/authedFetch';
 import {
   listMembers,
@@ -436,7 +435,7 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
     const patterns = [
       { regex: /ghp_[A-Za-z0-9_]{30,}/i, label: 'GitHub Personal Access Token' },
       { regex: /sk-[A-Za-z0-9_]{30,}/i, label: 'OpenAI API Secret Key' },
-      { regex: /AIza[0-9A-Za-z-_]{35}/i, label: 'Google Cloud / Firebase API Key' },
+      { regex: /AIza[0-9A-Za-z-_]{35}/i, label: 'Google Cloud API Key' },
       { regex: /bearer\s+[A-Za-z0-9_\-\.]{25,}/i, label: 'Bearer Authorization Token' },
       { regex: /password\s*[:=]\s*["'][^"']+["']/i, label: 'Hardcoded Plaintext Password' }
     ];
@@ -757,25 +756,14 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
     setPublishChecking(true);
     setPublishError(null);
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        setPublishCheckResult(null);
-        setPublishError('Sign in with Firebase Auth to run server-side secret scanning and publish.');
-        return;
-      }
-
       const sourceFiles = filesOverride || activeWorkspace.files || {};
       const payloadFiles = Object.values(sourceFiles).map((f) => ({
         path: f.path,
         content: f.content || ''
       }));
 
-      const res = await fetch('/api/publish/check', {
+      const res = await authedFetch('/api/publish/check', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`
-        },
         body: JSON.stringify({ files: payloadFiles })
       });
 
@@ -813,12 +801,6 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
     setPublishRedacting(true);
     setPublishError(null);
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        setPublishError('Sign in with Firebase Auth to redact and commit repository changes.');
-        return;
-      }
-
       const currentFiles = activeWorkspace.files || {};
       const flaggedFilePaths = new Set(
         (publishCheckResult?.findings || [])
@@ -832,12 +814,8 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
 
       const redactedChanges: Record<string, string> = {};
       for (const file of targetFiles) {
-        const res = await fetch('/api/templates/sanitize', {
+        const res = await authedFetch('/api/templates/sanitize', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`
-          },
           body: JSON.stringify({
             filePath: file.path,
             content: file.content || ''
@@ -884,45 +862,8 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
     setPublishSubmitting(true);
     setPublishError(null);
     try {
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        setPublishError('Sign in with Firebase Auth to publish.');
-        return;
-      }
-
       await onSaveWorkspace(activeWorkspace);
-
-      const res = await fetch('/api/publish', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`
-        },
-        body: JSON.stringify({
-          workspaceId: activeWorkspace.id,
-          visibility: publishTargetVisibility,
-          branch: currentBranch
-        })
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        if (res.status === 422 && Array.isArray(data.findings)) {
-          setPublishCheckResult({ ok: false, findings: data.findings });
-        }
-        setPublishError(data.error || `Publish blocked (HTTP ${res.status}).`);
-        return;
-      }
-
-      const nextVisibility: WorkspaceVisibility = data.visibility === 'unlisted' ? 'unlisted' : 'public';
-      await onSaveWorkspace({
-        ...activeWorkspace,
-        visibility: nextVisibility,
-        isPublic: nextVisibility === 'public',
-        updatedAt: new Date().toISOString()
-      });
-
-      setPublishSuccessUrl(`${window.location.origin}/?workspace=${encodeURIComponent(activeWorkspace.id)}`);
+      setPublishError('Publishing is not available yet. It moves to the api in a later phase.');
     } catch (err: any) {
       setPublishError(err?.message || 'Failed to publish repository.');
     } finally {

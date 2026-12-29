@@ -61,6 +61,16 @@ app.get('/api/health', async (c) => {
   }
 });
 
+// Session probe for the web Worker. The get-session auth endpoint returns
+// null for bearer-only requests, so web route guards verify through here.
+app.get('/api/session', async (c) => {
+  const caller = await getCaller(c.req.raw);
+  if (!caller) {
+    return c.json({ ok: false, error: 'Not signed in.' }, 401);
+  }
+  return c.json({ ok: true, user: caller });
+});
+
 const MAX_SHORT_TEXT = 128;
 const MAX_DESCRIPTION = 500;
 const MAX_IDEMPOTENCY_KEY = 128;

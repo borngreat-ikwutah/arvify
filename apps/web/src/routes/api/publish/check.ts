@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { scanContent, type Finding } from '@/server/secretScanner';
-import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
+import { verifySessionBearer } from '@/server/session.server';
 import { isRateLimited, jsonResponse } from '@/server/http.server';
 
 interface PublishCheckFile {
@@ -12,10 +12,10 @@ export const Route = createFileRoute('/api/publish/check')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const caller = await verifyFirebaseBearerToken(request);
+        const caller = await verifySessionBearer(request);
         if (!caller) {
           return jsonResponse(
-            { ok: false, error: 'Valid Firebase ID token (Authorization: Bearer) is required.' },
+            { ok: false, error: 'A valid session token is required.' },
             401,
           );
         }

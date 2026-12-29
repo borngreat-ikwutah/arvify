@@ -37,7 +37,6 @@ import {
 } from './connectionsService';
 import { AppIcon, getAppAccentClasses } from './AppIcon';
 import { NewConnectionModal } from './ConnectionsManager';
-import { GoogleSignInButton } from './GoogleSignInButton';
 import {
   appendSheetRow,
   connectGoogleWorkspace,
@@ -855,12 +854,14 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({
               )}
             </div>
             {!googleConnected ? (
-              <GoogleSignInButton
+              <button
+                type="button"
                 onClick={handleConnectGoogle}
                 disabled={isConnectingGoogle}
-                label={isConnectingGoogle ? 'Connecting...' : 'Sign in with Google'}
-                className="w-full"
-              />
+                className="w-full px-4 py-2 rounded-xl bg-[#3d523c] hover:bg-[#324331] text-white text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                {isConnectingGoogle ? 'Connecting...' : 'Connect Google Workspace'}
+              </button>
             ) : (
               app.id === 'google_sheets' && (
                 <div className="flex items-center gap-2 flex-wrap">
