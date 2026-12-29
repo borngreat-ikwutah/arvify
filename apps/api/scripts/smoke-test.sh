@@ -11,6 +11,9 @@ JAR="$(mktemp)"
 WORK_DIR="$(mktemp -d)"
 LOG="$WORK_DIR/server.log"
 EMAIL="smoke-$(date +%s)-$$@example.com"
+ADMIN_EMAIL="admin-$(date +%s)-$$@example.com"
+WL_EMAIL="waiter-$(date +%s)-$$@example.com"
+ADMIN_JAR="$(mktemp)"
 PASS=0
 
 WRANGLER="./node_modules/.bin/wrangler"
@@ -20,7 +23,7 @@ HAD_DEV_VARS=0
 [ -f .dev.vars ] && HAD_DEV_VARS=1 && cp .dev.vars .dev.vars.smoke-backup
 cleanup() {
   [ -n "${SERVER_PID:-}" ] && kill "$SERVER_PID" 2>/dev/null
-  rm -f .dev.vars "$JAR"
+  rm -f .dev.vars "$JAR" "$ADMIN_JAR"
   [ -n "${WORK_DIR:-}" ] && rm -rf "$WORK_DIR"
   [ "$HAD_DEV_VARS" = 1 ] && mv .dev.vars.smoke-backup .dev.vars
   return 0
@@ -32,6 +35,7 @@ BETTER_AUTH_SECRET=smoke-test-secret-at-least-32-chars-long
 BETTER_AUTH_URL=${BASE}
 WEB_ORIGIN=http://localhost:3000
 CONNECTIONS_ENCRYPTION_KEY=$(printf 'ab%.0s' $(seq 1 32))
+ADMIN_EMAILS=${ADMIN_EMAIL}
 EOF
 
 step() { echo "[$1] $2"; }
@@ -95,6 +99,24 @@ CODE=$(curl -s -o "$WORK_DIR"/smoke-tx.json -w '%{http_code}' -b "$JAR" "${BASE}
 expect_status "transactions after parallel spends" 200 "$CODE"
 SUM=$(jq '[.transactions[].amount] | add // 0' "$WORK_DIR"/smoke-tx.json)
 [ "$SUM" = "0" ] || fail "expected ledger sum 0 after parallel spends got ${SUM}"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "${BASE}/api/waitlist" -H 'content-type: application/json' -d "{\"email\":\"${WL_EMAIL}\",\"planInterest\":\"team\",\"message\":\"Please let me in admin\"}")
+expect_status "join waitlist with message" 201 "$CODE"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "${BASE}/api/admin/waitlist")
+expect_status "non-admin denied waitlist" 403 "$CODE"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -c "$ADMIN_JAR" -X POST "${BASE}/api/auth/sign-up/email" -H 'content-type: application/json' -d "{\"email\":\"${ADMIN_EMAIL}\",\"password\":\"password123\",\"name\":\"Smoke Admin\"}")
+expect_status "admin sign-up" 200 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-admin.json -w '%{http_code}' -b "$ADMIN_JAR" "${BASE}/api/admin/waitlist")
+expect_status "admin lists waitlist" 200 "$CODE"
+jq -e --arg e "$WL_EMAIL" '.entries[] | select(.email == $e and .message == "Please let me in admin" and .planInterest == "team")' "$WORK_DIR"/smoke-admin.json >/dev/null || fail "admin list missing waitlist entry with message"
+PASS=$((PASS + 1)); echo "PASS: admin sees entry with message"
+WL_ID=$(jq -r --arg e "$WL_EMAIL" '.entries[] | select(.email == $e) | .id' "$WORK_DIR"/smoke-admin.json | head -n 1)
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$ADMIN_JAR" -X POST "${BASE}/api/admin/waitlist/${WL_ID}/mail" -H 'content-type: application/json' -d '{"subject":"Your invite","body":"You are in."}')
+expect_status "mail not configured returns 503" 503 "$CODE"
 
 CODE=$(curl -s -o "$WORK_DIR"/smoke-conn.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/connections" -H 'content-type: application/json' -d '{"appId":"smoke-app","name":"Smoke Conn","payload":{"apiKey":"sk-test-secret-1234"}}')
 expect_status "create connection" 201 "$CODE"

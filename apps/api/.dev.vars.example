@@ -4,3 +4,6 @@ BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
 BETTER_AUTH_URL=http://localhost:8787
 WEB_ORIGIN=http://localhost:3000
 CONNECTIONS_ENCRYPTION_KEY=replace-with-64-hex-characters
+ADMIN_EMAILS=you@example.com
+RESEND_API_KEY=re_replace_with_resend_api_key
+MAIL_FROM=Arvify <hello@example.com>
