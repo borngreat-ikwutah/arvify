@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.." || exit 1
 PORT="${SMOKE_PORT:-8799}"
 BASE="http://localhost:${PORT}"
 JAR="$(mktemp)"
-LOG="/tmp/opencode/arvify-api-smoke.log"
+WORK_DIR="$(mktemp -d)"
+LOG="$WORK_DIR/server.log"
 EMAIL="smoke-$(date +%s)-$$@example.com"
 PASS=0
 
@@ -20,6 +21,7 @@ HAD_DEV_VARS=0
 cleanup() {
   [ -n "${SERVER_PID:-}" ] && kill "$SERVER_PID" 2>/dev/null
   rm -f .dev.vars "$JAR"
+  [ -n "${WORK_DIR:-}" ] && rm -rf "$WORK_DIR"
   [ "$HAD_DEV_VARS" = 1 ] && mv .dev.vars.smoke-backup .dev.vars
   return 0
 }
@@ -51,25 +53,25 @@ for _ in $(seq 1 60); do
 done
 [ "$READY" = 1 ] || fail "server did not become ready on ${BASE}"
 
-T0=$(ms); CODE=$(curl -s -o /tmp/opencode/smoke-signup.json -w '%{http_code}' -c "$JAR" -X POST "${BASE}/api/auth/sign-up/email" -H 'content-type: application/json' -d "{\"email\":\"${EMAIL}\",\"password\":\"password123\",\"name\":\"Smoke User\"}")
+T0=$(ms); CODE=$(curl -s -o "$WORK_DIR"/smoke-signup.json -w '%{http_code}' -c "$JAR" -X POST "${BASE}/api/auth/sign-up/email" -H 'content-type: application/json' -d "{\"email\":\"${EMAIL}\",\"password\":\"password123\",\"name\":\"Smoke User\"}")
 expect_status "sign-up" 200 "$CODE"; step timing "sign-up $(( $(ms) - T0 ))ms"
-[ "$(jq -r .user.email /tmp/opencode/smoke-signup.json)" = "$EMAIL" ] || fail "sign-up email mismatch"
+[ "$(jq -r .user.email "$WORK_DIR"/smoke-signup.json)" = "$EMAIL" ] || fail "sign-up email mismatch"
 
-CODE=$(curl -s -o /tmp/opencode/smoke-session.json -w '%{http_code}' -b "$JAR" "${BASE}/api/auth/get-session")
+CODE=$(curl -s -o "$WORK_DIR"/smoke-session.json -w '%{http_code}' -b "$JAR" "${BASE}/api/auth/get-session")
 expect_status "get-session" 200 "$CODE"
-[ "$(jq -r .user.email /tmp/opencode/smoke-session.json)" = "$EMAIL" ] || fail "session email mismatch"
+[ "$(jq -r .user.email "$WORK_DIR"/smoke-session.json)" = "$EMAIL" ] || fail "session email mismatch"
 
-CODE=$(curl -s -o /tmp/opencode/smoke-balance.json -w '%{http_code}' -b "$JAR" "${BASE}/api/credits/balance")
+CODE=$(curl -s -o "$WORK_DIR"/smoke-balance.json -w '%{http_code}' -b "$JAR" "${BASE}/api/credits/balance")
 expect_status "balance after sign-up" 200 "$CODE"
-[ "$(jq .balance /tmp/opencode/smoke-balance.json)" = "50" ] || fail "expected balance 50 got $(cat /tmp/opencode/smoke-balance.json)"
+[ "$(jq .balance "$WORK_DIR"/smoke-balance.json)" = "50" ] || fail "expected balance 50 got $(cat "$WORK_DIR"/smoke-balance.json)"
 
-CODE=$(curl -s -o /tmp/opencode/smoke-spend.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/credits/spend" -H 'content-type: application/json' -d '{"amount":10,"description":"smoke spend","idempotencyKey":"smoke-1"}')
+CODE=$(curl -s -o "$WORK_DIR"/smoke-spend.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/credits/spend" -H 'content-type: application/json' -d '{"amount":10,"description":"smoke spend","idempotencyKey":"smoke-1"}')
 expect_status "spend 10" 200 "$CODE"
-[ "$(jq .balance /tmp/opencode/smoke-spend.json)" = "40" ] || fail "expected balance 40 after spend"
+[ "$(jq .balance "$WORK_DIR"/smoke-spend.json)" = "40" ] || fail "expected balance 40 after spend"
 
-CODE=$(curl -s -o /tmp/opencode/smoke-spend2.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/credits/spend" -H 'content-type: application/json' -d '{"amount":10,"description":"smoke spend","idempotencyKey":"smoke-1"}')
+CODE=$(curl -s -o "$WORK_DIR"/smoke-spend2.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/credits/spend" -H 'content-type: application/json' -d '{"amount":10,"description":"smoke spend","idempotencyKey":"smoke-1"}')
 expect_status "spend replay" 200 "$CODE"
-[ "$(jq .duplicate /tmp/opencode/smoke-spend2.json)" = "true" ] || fail "replay must return duplicate:true"
+[ "$(jq .duplicate "$WORK_DIR"/smoke-spend2.json)" = "true" ] || fail "replay must return duplicate:true"
 
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/credits/spend" -H 'content-type: application/json' -d '{"amount":9999,"description":"overspend","idempotencyKey":"smoke-overspend"}')
 expect_status "overspend rejected" 402 "$CODE"
@@ -89,17 +91,17 @@ PASS=$((PASS + 1)); echo "PASS: parallel spends exactly 4 of 10 succeed"
 rm -f "$CODES"
 
 # Sum the ledger directly. A balance read would refill 0 back to 50 first.
-CODE=$(curl -s -o /tmp/opencode/smoke-tx.json -w '%{http_code}' -b "$JAR" "${BASE}/api/credits/transactions?limit=100")
+CODE=$(curl -s -o "$WORK_DIR"/smoke-tx.json -w '%{http_code}' -b "$JAR" "${BASE}/api/credits/transactions?limit=100")
 expect_status "transactions after parallel spends" 200 "$CODE"
-SUM=$(jq '[.transactions[].amount] | add // 0' /tmp/opencode/smoke-tx.json)
+SUM=$(jq '[.transactions[].amount] | add // 0' "$WORK_DIR"/smoke-tx.json)
 [ "$SUM" = "0" ] || fail "expected ledger sum 0 after parallel spends got ${SUM}"
 
-CODE=$(curl -s -o /tmp/opencode/smoke-conn.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/connections" -H 'content-type: application/json' -d '{"appId":"smoke-app","name":"Smoke Conn","payload":{"apiKey":"sk-test-secret-1234"}}')
+CODE=$(curl -s -o "$WORK_DIR"/smoke-conn.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/connections" -H 'content-type: application/json' -d '{"appId":"smoke-app","name":"Smoke Conn","payload":{"apiKey":"sk-test-secret-1234"}}')
 expect_status "create connection" 201 "$CODE"
-grep -q 'sk-test-secret-1234' /tmp/opencode/smoke-conn.json && fail "plaintext secret leaked in connection response"
-grep -q '1234' /tmp/opencode/smoke-conn.json || fail "masked preview missing last4"
+grep -q 'sk-test-secret-1234' "$WORK_DIR"/smoke-conn.json && fail "plaintext secret leaked in connection response"
+grep -q '1234' "$WORK_DIR"/smoke-conn.json || fail "masked preview missing last4"
 PASS=$((PASS + 1)); echo "PASS: connection response masks secret"
-CONN_ID=$(jq -r .connection.id /tmp/opencode/smoke-conn.json)
+CONN_ID=$(jq -r .connection.id "$WORK_DIR"/smoke-conn.json)
 
 BIG_PAYLOAD=$(jq -n '{apiKey:"x",k1:"1",k2:"2",k3:"3",k4:"4",k5:"5",k6:"6",k7:"7",k8:"8",k9:"9",k10:"10",k11:"11",k12:"12",k13:"13",k14:"14",k15:"15",k16:"16",k17:"17",k18:"18",k19:"19",k20:"20"}')
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/connections" -H 'content-type: application/json' -d "{\"appId\":\"smoke-app\",\"name\":\"Too Big\",\"payload\":${BIG_PAYLOAD}}")
