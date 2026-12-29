@@ -1,14 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { getTableColumns } from 'drizzle-orm';
 import {
-  creditTransactionTypeEnum,
-  listingCategoryEnum,
-  runStatusEnum,
-  workspaceRoleEnum
-} from '../src/server/db/schema';
+  creditTransactions,
+  listings,
+  runs,
+  workspaceMembers
+} from '@arvify/db/schema';
+
+function enumValuesOf(column: unknown): string[] {
+  return (column as { config: { enumValues: string[] } }).config.enumValues;
+}
 
 test('credit transaction types match the credits service vocabulary', () => {
-  assert.deepEqual(creditTransactionTypeEnum.enumValues, [
+  assert.deepEqual(enumValuesOf(getTableColumns(creditTransactions).type), [
     'usage',
     'refund',
     'bonus',
@@ -20,11 +25,16 @@ test('credit transaction types match the credits service vocabulary', () => {
 });
 
 test('run statuses cover the executor lifecycle', () => {
-  assert.deepEqual(runStatusEnum.enumValues, ['queued', 'running', 'success', 'error']);
+  assert.deepEqual(enumValuesOf(getTableColumns(runs).status), [
+    'queued',
+    'running',
+    'success',
+    'error'
+  ]);
 });
 
 test('listing categories match the PRD marketplace taxonomy', () => {
-  assert.deepEqual(listingCategoryEnum.enumValues, [
+  assert.deepEqual(enumValuesOf(getTableColumns(listings).category), [
     'notifications',
     'lead_capture',
     'customer_support',
@@ -35,7 +45,7 @@ test('listing categories match the PRD marketplace taxonomy', () => {
 });
 
 test('workspace roles match the firestore rules role model', () => {
-  assert.deepEqual(workspaceRoleEnum.enumValues, [
+  assert.deepEqual(enumValuesOf(getTableColumns(workspaceMembers).role), [
     'owner',
     'maintainer',
     'write',

@@ -21,16 +21,12 @@ import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as SafeSharingRouteImport } from './routes/safe-sharing'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
+import { Route as WaitlistRouteImport } from './routes/waitlist'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiAgentsEvaluateRouteImport } from './routes/api/agents/evaluate'
-import { Route as ApiConnectionsIndexRouteImport } from './routes/api/connections/index'
-import { Route as ApiConnectionsIdRouteImport } from './routes/api/connections/$id'
 import { Route as ApiCopilotChatRouteImport } from './routes/api/copilot/chat'
 import { Route as ApiCopilotGenerateReadmeRouteImport } from './routes/api/copilot/generate-readme'
 import { Route as ApiCopilotReviewPrRouteImport } from './routes/api/copilot/review-pr'
-import { Route as ApiCreditsBalanceRouteImport } from './routes/api/credits/balance'
-import { Route as ApiCreditsSpendRouteImport } from './routes/api/credits/spend'
-import { Route as ApiCreditsTransactionsRouteImport } from './routes/api/credits/transactions'
 import { Route as ApiIntegrationsStatusRouteImport } from './routes/api/integrations/status'
 import { Route as ApiInvitesAcceptRouteImport } from './routes/api/invites/accept'
 import { Route as ApiInvitesPendingRouteImport } from './routes/api/invites/pending'
@@ -113,6 +109,11 @@ const SignUpRoute = SignUpRouteImport.update({
   path: '/sign-up',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WaitlistRoute = WaitlistRouteImport.update({
+  id: '/waitlist',
+  path: '/waitlist',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -121,16 +122,6 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiAgentsEvaluateRoute = ApiAgentsEvaluateRouteImport.update({
   id: '/api/agents/evaluate',
   path: '/api/agents/evaluate',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiConnectionsIndexRoute = ApiConnectionsIndexRouteImport.update({
-  id: '/api/connections/',
-  path: '/api/connections/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiConnectionsIdRoute = ApiConnectionsIdRouteImport.update({
-  id: '/api/connections/$id',
-  path: '/api/connections/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCopilotChatRoute = ApiCopilotChatRouteImport.update({
@@ -147,21 +138,6 @@ const ApiCopilotGenerateReadmeRoute =
 const ApiCopilotReviewPrRoute = ApiCopilotReviewPrRouteImport.update({
   id: '/api/copilot/review-pr',
   path: '/api/copilot/review-pr',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiCreditsBalanceRoute = ApiCreditsBalanceRouteImport.update({
-  id: '/api/credits/balance',
-  path: '/api/credits/balance',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiCreditsSpendRoute = ApiCreditsSpendRouteImport.update({
-  id: '/api/credits/spend',
-  path: '/api/credits/spend',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiCreditsTransactionsRoute = ApiCreditsTransactionsRouteImport.update({
-  id: '/api/credits/transactions',
-  path: '/api/credits/transactions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiIntegrationsStatusRoute = ApiIntegrationsStatusRouteImport.update({
@@ -291,15 +267,12 @@ export interface FileRoutesByFullPath {
   '/safe-sharing': typeof SafeSharingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/waitlist': typeof WaitlistRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
-  '/api/connections/$id': typeof ApiConnectionsIdRoute
   '/api/copilot/chat': typeof ApiCopilotChatRoute
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
-  '/api/credits/balance': typeof ApiCreditsBalanceRoute
-  '/api/credits/spend': typeof ApiCreditsSpendRoute
-  '/api/credits/transactions': typeof ApiCreditsTransactionsRoute
   '/api/integrations/status': typeof ApiIntegrationsStatusRoute
   '/api/invites/accept': typeof ApiInvitesAcceptRoute
   '/api/invites/pending': typeof ApiInvitesPendingRoute
@@ -310,7 +283,6 @@ export interface FileRoutesByFullPath {
   '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
   '/api/workflows/share': typeof ApiWorkflowsShareRoute
   '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
-  '/api/connections/': typeof ApiConnectionsIndexRoute
   '/api/publish/': typeof ApiPublishIndexRoute
   '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
   '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
@@ -336,15 +308,12 @@ export interface FileRoutesByTo {
   '/safe-sharing': typeof SafeSharingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/waitlist': typeof WaitlistRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
-  '/api/connections/$id': typeof ApiConnectionsIdRoute
   '/api/copilot/chat': typeof ApiCopilotChatRoute
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
-  '/api/credits/balance': typeof ApiCreditsBalanceRoute
-  '/api/credits/spend': typeof ApiCreditsSpendRoute
-  '/api/credits/transactions': typeof ApiCreditsTransactionsRoute
   '/api/integrations/status': typeof ApiIntegrationsStatusRoute
   '/api/invites/accept': typeof ApiInvitesAcceptRoute
   '/api/invites/pending': typeof ApiInvitesPendingRoute
@@ -355,7 +324,6 @@ export interface FileRoutesByTo {
   '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
   '/api/workflows/share': typeof ApiWorkflowsShareRoute
   '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
-  '/api/connections': typeof ApiConnectionsIndexRoute
   '/api/publish': typeof ApiPublishIndexRoute
   '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
   '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
@@ -382,15 +350,12 @@ export interface FileRoutesById {
   '/safe-sharing': typeof SafeSharingRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/waitlist': typeof WaitlistRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
-  '/api/connections/$id': typeof ApiConnectionsIdRoute
   '/api/copilot/chat': typeof ApiCopilotChatRoute
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
-  '/api/credits/balance': typeof ApiCreditsBalanceRoute
-  '/api/credits/spend': typeof ApiCreditsSpendRoute
-  '/api/credits/transactions': typeof ApiCreditsTransactionsRoute
   '/api/integrations/status': typeof ApiIntegrationsStatusRoute
   '/api/invites/accept': typeof ApiInvitesAcceptRoute
   '/api/invites/pending': typeof ApiInvitesPendingRoute
@@ -401,7 +366,6 @@ export interface FileRoutesById {
   '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
   '/api/workflows/share': typeof ApiWorkflowsShareRoute
   '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
-  '/api/connections/': typeof ApiConnectionsIndexRoute
   '/api/publish/': typeof ApiPublishIndexRoute
   '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
   '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
@@ -429,15 +393,12 @@ export interface FileRouteTypes {
     | '/safe-sharing'
     | '/sign-in'
     | '/sign-up'
+    | '/waitlist'
     | '/api/health'
     | '/api/agents/evaluate'
-    | '/api/connections/$id'
     | '/api/copilot/chat'
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
-    | '/api/credits/balance'
-    | '/api/credits/spend'
-    | '/api/credits/transactions'
     | '/api/integrations/status'
     | '/api/invites/accept'
     | '/api/invites/pending'
@@ -448,7 +409,6 @@ export interface FileRouteTypes {
     | '/api/templates/sanitize'
     | '/api/workflows/share'
     | '/api/workflows/test-run'
-    | '/api/connections/'
     | '/api/publish/'
     | '/api/integrations/dify/fetch-apps'
     | '/api/integrations/dify/import-dsl'
@@ -474,15 +434,12 @@ export interface FileRouteTypes {
     | '/safe-sharing'
     | '/sign-in'
     | '/sign-up'
+    | '/waitlist'
     | '/api/health'
     | '/api/agents/evaluate'
-    | '/api/connections/$id'
     | '/api/copilot/chat'
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
-    | '/api/credits/balance'
-    | '/api/credits/spend'
-    | '/api/credits/transactions'
     | '/api/integrations/status'
     | '/api/invites/accept'
     | '/api/invites/pending'
@@ -493,7 +450,6 @@ export interface FileRouteTypes {
     | '/api/templates/sanitize'
     | '/api/workflows/share'
     | '/api/workflows/test-run'
-    | '/api/connections'
     | '/api/publish'
     | '/api/integrations/dify/fetch-apps'
     | '/api/integrations/dify/import-dsl'
@@ -519,15 +475,12 @@ export interface FileRouteTypes {
     | '/safe-sharing'
     | '/sign-in'
     | '/sign-up'
+    | '/waitlist'
     | '/api/health'
     | '/api/agents/evaluate'
-    | '/api/connections/$id'
     | '/api/copilot/chat'
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
-    | '/api/credits/balance'
-    | '/api/credits/spend'
-    | '/api/credits/transactions'
     | '/api/integrations/status'
     | '/api/invites/accept'
     | '/api/invites/pending'
@@ -538,7 +491,6 @@ export interface FileRouteTypes {
     | '/api/templates/sanitize'
     | '/api/workflows/share'
     | '/api/workflows/test-run'
-    | '/api/connections/'
     | '/api/publish/'
     | '/api/integrations/dify/fetch-apps'
     | '/api/integrations/dify/import-dsl'
@@ -565,15 +517,12 @@ export interface RootRouteChildren {
   SafeSharingRoute: typeof SafeSharingRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
+  WaitlistRoute: typeof WaitlistRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAgentsEvaluateRoute: typeof ApiAgentsEvaluateRoute
-  ApiConnectionsIdRoute: typeof ApiConnectionsIdRoute
   ApiCopilotChatRoute: typeof ApiCopilotChatRoute
   ApiCopilotGenerateReadmeRoute: typeof ApiCopilotGenerateReadmeRoute
   ApiCopilotReviewPrRoute: typeof ApiCopilotReviewPrRoute
-  ApiCreditsBalanceRoute: typeof ApiCreditsBalanceRoute
-  ApiCreditsSpendRoute: typeof ApiCreditsSpendRoute
-  ApiCreditsTransactionsRoute: typeof ApiCreditsTransactionsRoute
   ApiIntegrationsStatusRoute: typeof ApiIntegrationsStatusRoute
   ApiInvitesAcceptRoute: typeof ApiInvitesAcceptRoute
   ApiInvitesPendingRoute: typeof ApiInvitesPendingRoute
@@ -584,7 +533,6 @@ export interface RootRouteChildren {
   ApiTemplatesSanitizeRoute: typeof ApiTemplatesSanitizeRoute
   ApiWorkflowsShareRoute: typeof ApiWorkflowsShareRoute
   ApiWorkflowsTestRunRoute: typeof ApiWorkflowsTestRunRoute
-  ApiConnectionsIndexRoute: typeof ApiConnectionsIndexRoute
   ApiPublishIndexRoute: typeof ApiPublishIndexRoute
   ApiIntegrationsDifyFetchAppsRoute: typeof ApiIntegrationsDifyFetchAppsRoute
   ApiIntegrationsDifyImportDslRoute: typeof ApiIntegrationsDifyImportDslRoute
@@ -684,6 +632,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignUpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/waitlist': {
+      id: '/waitlist'
+      path: '/waitlist'
+      fullPath: '/waitlist'
+      preLoaderRoute: typeof WaitlistRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -696,20 +651,6 @@ declare module '@tanstack/react-router' {
       path: '/api/agents/evaluate'
       fullPath: '/api/agents/evaluate'
       preLoaderRoute: typeof ApiAgentsEvaluateRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/connections/': {
-      id: '/api/connections/'
-      path: '/api/connections'
-      fullPath: '/api/connections/'
-      preLoaderRoute: typeof ApiConnectionsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/connections/$id': {
-      id: '/api/connections/$id'
-      path: '/api/connections/$id'
-      fullPath: '/api/connections/$id'
-      preLoaderRoute: typeof ApiConnectionsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/copilot/chat': {
@@ -731,27 +672,6 @@ declare module '@tanstack/react-router' {
       path: '/api/copilot/review-pr'
       fullPath: '/api/copilot/review-pr'
       preLoaderRoute: typeof ApiCopilotReviewPrRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/credits/balance': {
-      id: '/api/credits/balance'
-      path: '/api/credits/balance'
-      fullPath: '/api/credits/balance'
-      preLoaderRoute: typeof ApiCreditsBalanceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/credits/spend': {
-      id: '/api/credits/spend'
-      path: '/api/credits/spend'
-      fullPath: '/api/credits/spend'
-      preLoaderRoute: typeof ApiCreditsSpendRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/credits/transactions': {
-      id: '/api/credits/transactions'
-      path: '/api/credits/transactions'
-      fullPath: '/api/credits/transactions'
-      preLoaderRoute: typeof ApiCreditsTransactionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/integrations/status': {
@@ -917,15 +837,12 @@ const rootRouteChildren: RootRouteChildren = {
   SafeSharingRoute: SafeSharingRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
+  WaitlistRoute: WaitlistRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiAgentsEvaluateRoute: ApiAgentsEvaluateRoute,
-  ApiConnectionsIdRoute: ApiConnectionsIdRoute,
   ApiCopilotChatRoute: ApiCopilotChatRoute,
   ApiCopilotGenerateReadmeRoute: ApiCopilotGenerateReadmeRoute,
   ApiCopilotReviewPrRoute: ApiCopilotReviewPrRoute,
-  ApiCreditsBalanceRoute: ApiCreditsBalanceRoute,
-  ApiCreditsSpendRoute: ApiCreditsSpendRoute,
-  ApiCreditsTransactionsRoute: ApiCreditsTransactionsRoute,
   ApiIntegrationsStatusRoute: ApiIntegrationsStatusRoute,
   ApiInvitesAcceptRoute: ApiInvitesAcceptRoute,
   ApiInvitesPendingRoute: ApiInvitesPendingRoute,
@@ -936,7 +853,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTemplatesSanitizeRoute: ApiTemplatesSanitizeRoute,
   ApiWorkflowsShareRoute: ApiWorkflowsShareRoute,
   ApiWorkflowsTestRunRoute: ApiWorkflowsTestRunRoute,
-  ApiConnectionsIndexRoute: ApiConnectionsIndexRoute,
   ApiPublishIndexRoute: ApiPublishIndexRoute,
   ApiIntegrationsDifyFetchAppsRoute: ApiIntegrationsDifyFetchAppsRoute,
   ApiIntegrationsDifyImportDslRoute: ApiIntegrationsDifyImportDslRoute,

@@ -21,11 +21,11 @@ export const waitlistEntries = sqliteTable(
   'waitlist_entries',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
     email: text('email').notNull(),
     planInterest: text('plan_interest').notNull(),
+    message: text('message').notNull().default(''),
+    mailedAt: text('mailed_at'),
     createdAt: text('created_at')
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`)

@@ -36,6 +36,7 @@ const FOOTER_NAV_LINKS = [
   { label: 'Builder apps', href: '/builder-apps' },
   { label: 'Marketplace', href: '/marketplace' },
   { label: 'Credits', href: '/credits' },
+  { label: 'Waitlist', href: '/waitlist' },
   { label: 'FAQ', href: '/faq' },
 ];
 

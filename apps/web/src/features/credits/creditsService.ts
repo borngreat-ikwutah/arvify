@@ -1,31 +1,5 @@
-import {
-  DAILY_REFILL_ENABLED,
-  DAILY_REFILL_TARGET,
-  WELCOME_BONUS_CREDITS,
-} from './creditsConfig';
-
-/**
- * ============================================================================
- * Arvify Credits Service (Demo Mode — In-Memory Ledger)
- * ============================================================================
- *
- * SECURITY & PRODUCTION NOTE:
- * In production, `spendCredits`, `addCredits`, and `ensureDailyRefill` MUST
- * run on the server atomically (for example, inside a PostgreSQL transaction
- * via a Supabase RPC / Edge Function with row-level locking). The client must
- * NEVER be trusted to compute, validate, or mutate credit balances directly.
- *
- * BALANCE INVARIANT:
- * Balance is ALWAYS derived by summing `amount` across all ledger
- * transactions for a user. There is intentionally NO stored or directly
- * editable balance number anywhere in this module.
- *
- * SUPABASE MIGRATION PATH:
- * Each function below includes a comment marking the exact Supabase query or
- * RPC call that will replace the in-memory ledger array when a real backend
- * is connected.
- * ============================================================================
- */
+import { DAILY_REFILL_ENABLED, DAILY_REFILL_TARGET } from './creditsConfig';
+import { apiFetch } from '@/shared/platform/apiClient';
 
 export type CreditTransactionType =
   | 'purchase'
@@ -39,7 +13,6 @@ export type CreditTransactionType =
 export interface CreditTransaction {
   id: string;
   userId: string;
-  /** Positive = credits added, negative = credits spent. */
   amount: number;
   type: CreditTransactionType;
   description: string;
@@ -117,14 +90,6 @@ export interface SpendCreditsOptions {
   tokensUsed?: TokenUsageRecord;
 }
 
-export interface AddCreditsOptions {
-  type?: Extract<
-    CreditTransactionType,
-    'purchase' | 'refund' | 'bonus' | 'daily_refill' | 'marketplace_sale'
-  >;
-  relatedId?: string;
-}
-
 export interface SpendCreditsResult {
   ok: boolean;
   transaction?: CreditTransaction;
@@ -133,16 +98,9 @@ export interface SpendCreditsResult {
   error?: string;
 }
 
-// ---------------------------------------------------------------------------
-// In-memory demo storage (replace with Supabase `credit_transactions` and
-// `usage_events` tables).
-// ---------------------------------------------------------------------------
-const transactionLedger: CreditTransaction[] = [];
-const usageEvents: UsageEvent[] = [];
-
 let activeUserId: string | null = null;
-// Tracks simulated demo day offsets per user so users can preview daily refill.
-const demoDayOffsetByUser = new Map<string, number>();
+let cachedTransactions: CreditTransaction[] = [];
+const usageEvents: UsageEvent[] = [];
 const listeners = new Set<() => void>();
 
 function notifyListeners(): void {
@@ -159,11 +117,6 @@ function generateId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function resolveUserId(explicitUserId?: string | null): string | null {
-  if (explicitUserId !== undefined) return explicitUserId;
-  return activeUserId;
-}
-
 function toDateKey(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -171,19 +124,6 @@ function toDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-function getEffectiveTodayDate(userId?: string | null): Date {
-  const d = new Date();
-  const offset = userId ? demoDayOffsetByUser.get(userId) || 0 : 0;
-  if (offset !== 0) {
-    d.setDate(d.getDate() + offset);
-  }
-  return d;
-}
-
-/**
- * Subscribe to any change in the credit ledger or active user.
- * Returns an unsubscribe callback.
- */
 export function subscribeCredits(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -191,237 +131,92 @@ export function subscribeCredits(listener: () => void): () => void {
   };
 }
 
-/**
- * Tracks the currently authenticated user ID (or `null` for guest mode).
- */
 export function setActiveCreditsUser(userId: string | null): void {
   if (activeUserId === userId) return;
   activeUserId = userId;
+  cachedTransactions = [];
   notifyListeners();
+  if (userId) void refreshCredits();
 }
 
 export function getActiveCreditsUser(): string | null {
   return activeUserId;
 }
 
-/**
- * Grants the one-time welcome bonus of 50 credits as a `"bonus"` ledger entry.
- * Idempotent per `userId` so repeated logins or mounts never double-grant.
- *
- * SUPABASE REPLACEMENT:
- * Move this into a Supabase Auth trigger (`on auth.users insert`) or a
- * server-side RPC `grant_welcome_bonus(p_user_id uuid)` guarded by a unique
- * constraint on `(user_id, type)` for `type = 'bonus'`.
- */
-export function ensureWelcomeBonus(userId: string): CreditTransaction | null {
-  if (!userId) return null;
-
-  const existingBonus = transactionLedger.find(
-    (tx) => tx.userId === userId && tx.type === 'bonus' && tx.relatedId === 'welcome_bonus'
-  );
-  if (existingBonus) return null;
-
-  const bonusTx: CreditTransaction = {
-    id: generateId('tx'),
-    userId,
-    amount: WELCOME_BONUS_CREDITS,
-    type: 'bonus',
-    description: `Welcome bonus — ${WELCOME_BONUS_CREDITS} free starter credits (demo mode)`,
-    relatedId: 'welcome_bonus',
-    createdAt: new Date().toISOString(),
-  };
-
-  transactionLedger.push(bonusTx);
-  notifyListeners();
-  return bonusTx;
+export async function refreshCredits(): Promise<void> {
+  if (!activeUserId) return;
+  const uid = activeUserId;
+  try {
+    // The balance read grants the welcome bonus and daily refill server side.
+    const balanceRes = await apiFetch('/api/credits/balance');
+    if (balanceRes.status === 401) {
+      cachedTransactions = [];
+      notifyListeners();
+      return;
+    }
+    if (!balanceRes.ok) return;
+    const txRes = await apiFetch('/api/credits/transactions?limit=100');
+    if (!txRes.ok) return;
+    const body = (await txRes.json()) as {
+      transactions: Array<{
+        id: string;
+        amount: number;
+        type: CreditTransactionType;
+        description: string;
+        relatedId: string | null;
+        createdAt: string;
+      }>;
+    };
+    if (activeUserId !== uid) return;
+    cachedTransactions = body.transactions.map((tx) => ({
+      id: tx.id,
+      userId: uid,
+      amount: tx.amount,
+      type: tx.type,
+      description: tx.description,
+      relatedId: tx.relatedId ?? undefined,
+      createdAt: tx.createdAt
+    }));
+    notifyListeners();
+  } catch {
+    // Api offline. Keep the last known cache.
+  }
 }
 
-/**
- * Restores a signed-in user's free credit balance back up to `DAILY_REFILL_TARGET`
- * once per calendar day (appending a `"daily_refill"` ledger entry).
- * Purchased credits above `DAILY_REFILL_TARGET` are never reduced or overwritten.
- *
- * SUPABASE REPLACEMENT:
- * Implement as a server-side RPC `claim_daily_refill(p_user_id uuid)` (or a
- * scheduled Supabase Cron Edge Function) with a unique constraint on
- * `(user_id, related_id)` where `related_id = 'daily_refill_YYYY-MM-DD'`.
- */
-export function ensureDailyRefill(
-  userId: string,
-  dateKeyOverride?: string
-): CreditTransaction | null {
-  if (!DAILY_REFILL_ENABLED || !userId) return null;
-
-  const todayKey = dateKeyOverride || toDateKey(getEffectiveTodayDate(userId));
-  const relatedKey = `daily_refill_${todayKey}`;
-
-  const alreadyRefilled = transactionLedger.find(
-    (tx) =>
-      tx.userId === userId &&
-      tx.type === 'daily_refill' &&
-      tx.relatedId === relatedKey
-  );
-  if (alreadyRefilled) return null;
-
-  const currentBalance = getBalance(userId);
-  const topUpAmount = Math.max(0, DAILY_REFILL_TARGET - currentBalance);
-  if (topUpAmount <= 0) return null;
-
-  const refillTx: CreditTransaction = {
-    id: generateId('tx'),
-    userId,
-    amount: topUpAmount,
-    type: 'daily_refill',
-    description: `Daily refill — restored +${topUpAmount} credits back to ${DAILY_REFILL_TARGET} (${todayKey}, demo)`,
-    relatedId: relatedKey,
-    createdAt: new Date().toISOString(),
-  };
-
-  transactionLedger.push(refillTx);
-  notifyListeners();
-  return refillTx;
-}
-
-/**
- * DEMO ONLY: Advances the simulated day counter by 1 day and runs the daily
- * refill check so users can preview how automatic daily restoration works
- * without waiting until midnight.
- */
-export function simulateNextDayRefill(userId?: string | null): CreditTransaction | null {
-  const uid = resolveUserId(userId);
-  if (!uid) return null;
-
-  const nextOffset = (demoDayOffsetByUser.get(uid) || 0) + 1;
-  demoDayOffsetByUser.set(uid, nextOffset);
-  const nextDayKey = toDateKey(getEffectiveTodayDate(uid));
-  return ensureDailyRefill(uid, nextDayKey);
-}
-
-/**
- * Returns status and countdown information for today's daily refill.
- */
-export function getDailyRefillStatus(userId?: string | null): DailyRefillStatus {
-  const uid = resolveUserId(userId);
-  const effectiveNow = getEffectiveTodayDate(uid);
-  const todayKey = toDateKey(effectiveNow);
-  const relatedKey = `daily_refill_${todayKey}`;
-
-  const realNow = new Date();
-  const nextMidnight = new Date(realNow);
-  nextMidnight.setHours(24, 0, 0, 0);
-  const msUntilNextRefill = Math.max(0, nextMidnight.getTime() - realNow.getTime());
-
-  const refillTx = uid
-    ? transactionLedger.find(
-        (tx) =>
-          tx.userId === uid &&
-          tx.type === 'daily_refill' &&
-          tx.relatedId === relatedKey
-      )
-    : undefined;
-
-  return {
-    enabled: DAILY_REFILL_ENABLED,
-    targetCredits: DAILY_REFILL_TARGET,
-    refilledToday: Boolean(refillTx),
-    creditsAddedToday: refillTx?.amount ?? 0,
-    nextRefillAt: nextMidnight.toISOString(),
-    msUntilNextRefill,
-    todayKey,
-  };
-}
-
-/**
- * Returns the live credit balance STRICTLY computed by summing the ledger.
- * Returns 0 when signed out (guest mode).
- *
- * SUPABASE REPLACEMENT:
- * const { data, error } = await supabase
- *   .rpc('get_credit_balance', { p_user_id: uid });
- * // SQL: SELECT COALESCE(SUM(amount), 0) FROM credit_transactions WHERE user_id = p_user_id;
- */
 export function getBalance(userId?: string | null): number {
-  const uid = resolveUserId(userId);
-  if (!uid) return 0;
-
-  return transactionLedger.reduce((sum, tx) => {
-    return tx.userId === uid ? sum + tx.amount : sum;
-  }, 0);
+  const uid = userId ?? activeUserId;
+  if (!uid || uid !== activeUserId) return 0;
+  return cachedTransactions.reduce((sum, tx) => sum + tx.amount, 0);
 }
 
-/**
- * Returns all ledger transactions for the user, newest first.
- *
- * SUPABASE REPLACEMENT:
- * const { data, error } = await supabase
- *   .from('credit_transactions')
- *   .select('*')
- *   .eq('user_id', uid)
- *   .order('created_at', { ascending: false });
- */
 export function getTransactions(userId?: string | null): CreditTransaction[] {
-  const uid = resolveUserId(userId);
-  if (!uid) return [];
-
-  return transactionLedger
-    .filter((tx) => tx.userId === uid)
+  const uid = userId ?? activeUserId;
+  if (!uid || uid !== activeUserId) return [];
+  return cachedTransactions
     .slice()
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
-/**
- * Returns raw usage events for the user, newest first.
- *
- * SUPABASE REPLACEMENT:
- * const { data, error } = await supabase
- *   .from('usage_events')
- *   .select('*')
- *   .eq('user_id', uid)
- *   .order('created_at', { ascending: false });
- */
 export function getUsageEvents(userId?: string | null): UsageEvent[] {
-  const uid = resolveUserId(userId);
+  const uid = userId ?? activeUserId;
   if (!uid) return [];
-
   return usageEvents
     .filter((ev) => ev.userId === uid)
     .slice()
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
-/**
- * Spends credits by appending a negative transaction to the ledger.
- * Rejects cleanly when the derived balance is insufficient.
- *
- * IMPORTANT:
- * In production, `spendCredits` MUST run on the server atomically inside a
- * database transaction (checking `SUM(amount) >= p_amount` and inserting the
- * negative ledger entry + usage event together). Never trust the client.
- *
- * SUPABASE REPLACEMENT:
- * const { data, error } = await supabase.rpc('spend_credits', {
- *   p_amount: amount,
- *   p_reason: reason,
- *   p_type: options.type ?? 'usage',
- *   p_related_id: options.relatedId ?? null,
- *   p_usage_kind: options.usageKind ?? null,
- *   p_workflow_id: options.workflowId ?? null,
- *   p_input_tokens: options.tokensUsed?.inputTokens ?? null,
- *   p_output_tokens: options.tokensUsed?.outputTokens ?? null,
- * });
- */
-export function spendCredits(
+export async function spendCredits(
   amount: number,
   reason: string,
-  options: SpendCreditsOptions = {},
-  userId?: string | null
-): SpendCreditsResult {
-  const uid = resolveUserId(userId);
+  options: SpendCreditsOptions = {}
+): Promise<SpendCreditsResult> {
+  const uid = activeUserId;
   if (!uid) {
     return {
       ok: false,
       balance: 0,
-      error: 'Please sign in to get 50 free credits and run actions.',
+      error: 'Please sign in to get 50 free credits and run actions.'
     };
   }
 
@@ -430,120 +225,116 @@ export function spendCredits(
     return { ok: true, balance: getBalance(uid) };
   }
 
-  const currentBalance = getBalance(uid);
-  if (currentBalance < normalizedAmount) {
+  try {
+    const res = await apiFetch('/api/credits/spend', {
+      method: 'POST',
+      body: JSON.stringify({
+        amount: normalizedAmount,
+        description: reason,
+        idempotencyKey: crypto.randomUUID(),
+        relatedId: options.relatedId ?? options.workflowId ?? null
+      })
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      balance?: number;
+      error?: string;
+      transaction?: {
+        id: string;
+        amount: number;
+        type: CreditTransactionType;
+        description: string;
+        relatedId: string | null;
+        createdAt: string;
+      };
+    };
+
+    if (res.status === 402) {
+      const balance = body.balance ?? getBalance(uid);
+      return {
+        ok: false,
+        balance,
+        error: `Not enough credits. You need ${normalizedAmount} but have ${balance}.`
+      };
+    }
+    if (!res.ok || !body.transaction) {
+      return {
+        ok: false,
+        balance: getBalance(uid),
+        error: body.error || 'Could not spend credits. Sign in and try again.'
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    let recordedEvent: UsageEvent | undefined;
+    if (options.usageKind) {
+      recordedEvent = {
+        id: generateId('usage'),
+        userId: uid,
+        kind: options.usageKind,
+        cost: normalizedAmount,
+        workflowId: options.workflowId,
+        workflowName: options.workflowName,
+        tokensUsed: options.tokensUsed,
+        createdAt: nowIso
+      };
+      usageEvents.push(recordedEvent);
+    }
+
+    await refreshCredits();
+
+    return {
+      ok: true,
+      transaction: {
+        id: body.transaction.id,
+        userId: uid,
+        amount: body.transaction.amount,
+        type: body.transaction.type,
+        description: body.transaction.description,
+        relatedId: body.transaction.relatedId ?? undefined,
+        createdAt: body.transaction.createdAt
+      },
+      usageEvent: recordedEvent,
+      balance: body.balance ?? getBalance(uid)
+    };
+  } catch {
     return {
       ok: false,
-      balance: currentBalance,
-      error: `Not enough credits. You need ${normalizedAmount} but have ${currentBalance}.`,
+      balance: getBalance(uid),
+      error: 'Could not reach the api. Is it running on port 8787?'
     };
   }
-
-  const nowIso = new Date().toISOString();
-  const tx: CreditTransaction = {
-    id: generateId('tx'),
-    userId: uid,
-    amount: -normalizedAmount,
-    type: options.type ?? 'usage',
-    description: reason,
-    relatedId: options.relatedId ?? options.workflowId,
-    createdAt: nowIso,
-  };
-  transactionLedger.push(tx);
-
-  let recordedEvent: UsageEvent | undefined;
-  if (options.usageKind) {
-    recordedEvent = {
-      id: generateId('usage'),
-      userId: uid,
-      kind: options.usageKind,
-      cost: normalizedAmount,
-      workflowId: options.workflowId,
-      workflowName: options.workflowName,
-      tokensUsed: options.tokensUsed,
-      createdAt: nowIso,
-    };
-    usageEvents.push(recordedEvent);
-  }
-
-  notifyListeners();
-
-  return {
-    ok: true,
-    transaction: tx,
-    usageEvent: recordedEvent,
-    balance: getBalance(uid),
-  };
 }
 
-/**
- * Adds credits by appending a positive transaction to the ledger.
- *
- * IMPORTANT:
- * In production, `addCredits` MUST run on the server atomically (for example,
- * triggered by a verified Stripe/payment-provider webhook or an admin refund
- * endpoint). Never trust the client to credit its own account.
- *
- * SUPABASE REPLACEMENT:
- * const { data, error } = await supabase.rpc('add_credits', {
- *   p_user_id: uid,
- *   p_amount: amount,
- *   p_reason: reason,
- *   p_type: options.type ?? 'purchase',
- *   p_related_id: options.relatedId ?? null,
- * });
- */
-export function addCredits(
-  amount: number,
-  reason: string,
-  options: AddCreditsOptions = {},
-  userId?: string | null
-): CreditTransaction {
-  const uid = resolveUserId(userId);
-  if (!uid) {
-    throw new Error('Cannot add credits without a signed-in user.');
-  }
+export function getDailyRefillStatus(userId?: string | null): DailyRefillStatus {
+  const uid = userId ?? activeUserId;
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const nextMidnight = new Date();
+  nextMidnight.setUTCHours(24, 0, 0, 0);
 
-  const normalizedAmount = Math.round(amount);
-  if (normalizedAmount <= 0) {
-    throw new Error('Credit additions must be a positive integer.');
-  }
+  const refillTx =
+    uid && uid === activeUserId
+      ? cachedTransactions.find(
+          (tx) => tx.type === 'daily_refill' && tx.createdAt.slice(0, 10) === todayKey
+        )
+      : undefined;
 
-  const tx: CreditTransaction = {
-    id: generateId('tx'),
-    userId: uid,
-    amount: normalizedAmount,
-    type: options.type ?? 'purchase',
-    description: reason,
-    relatedId: options.relatedId,
-    createdAt: new Date().toISOString(),
+  return {
+    enabled: DAILY_REFILL_ENABLED,
+    targetCredits: DAILY_REFILL_TARGET,
+    refilledToday: Boolean(refillTx),
+    creditsAddedToday: refillTx?.amount ?? 0,
+    nextRefillAt: nextMidnight.toISOString(),
+    msUntilNextRefill: Math.max(0, nextMidnight.getTime() - Date.now()),
+    todayKey
   };
-
-  transactionLedger.push(tx);
-  notifyListeners();
-  return tx;
 }
 
 function formatDayLabel(date: Date): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-/**
- * Aggregates usage events (credits + input/output tokens) over the selected
- * time period for charts and per-workflow breakdowns.
- *
- * SUPABASE REPLACEMENT:
- * const { data, error } = await supabase
- *   .from('usage_events')
- *   .select('*')
- *   .eq('user_id', uid)
- *   .gte('created_at', cutoffIso);
- */
-export function getUsageSummary(
-  period: UsagePeriod = '7d',
-  userId?: string | null
-): UsageSummary {
-  const uid = resolveUserId(userId);
+export function getUsageSummary(period: UsagePeriod = '7d', userId?: string | null): UsageSummary {
+  const uid = userId ?? activeUserId;
   const now = new Date();
   const daysBack = period === '7d' ? 7 : period === '30d' ? 30 : 14;
 
@@ -551,20 +342,19 @@ export function getUsageSummary(
     period === 'all' ? 0 : now.getTime() - daysBack * 24 * 60 * 60 * 1000;
 
   const events = uid
-    ? usageEvents.filter(
-        (ev) => ev.userId === uid && new Date(ev.createdAt).getTime() >= cutoffMs
-      )
+    ? usageEvents.filter((ev) => ev.userId === uid && new Date(ev.createdAt).getTime() >= cutoffMs)
     : [];
 
   const byKind: Record<UsageEventKind, number> = {
     ai_step: 0,
     workflow_run: 0,
-    conversion: 0,
+    conversion: 0
   };
 
   let totalSpent = 0;
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
+  let totalTokens = 0;
 
   const dailyBuckets = new Map<string, DailyUsagePoint>();
   const chartDays = period === '30d' ? 14 : 7;
@@ -579,7 +369,7 @@ export function getUsageSummary(
       aiStepCredits: 0,
       workflowRunCredits: 0,
       conversionCredits: 0,
-      totalTokens: 0,
+      totalTokens: 0
     });
   }
 
@@ -593,6 +383,7 @@ export function getUsageSummary(
     const evTotalTokens = ev.tokensUsed?.totalTokens ?? evInTokens + evOutTokens;
     totalInputTokens += evInTokens;
     totalOutputTokens += evOutTokens;
+    totalTokens += evTotalTokens;
 
     const evDate = new Date(ev.createdAt);
     const dayKey = toDateKey(evDate);
@@ -601,23 +392,20 @@ export function getUsageSummary(
       bucket = {
         dateKey: dayKey,
         label: formatDayLabel(evDate),
-        totalCredits: 0,
+        totalCredits: ev.cost,
         aiStepCredits: 0,
         workflowRunCredits: 0,
         conversionCredits: 0,
-        totalTokens: 0,
+        totalTokens: 0
       };
-      if (period === 'all') {
-        dailyBuckets.set(dayKey, bucket);
-      }
-    }
-    if (dailyBuckets.has(dayKey)) {
+      dailyBuckets.set(dayKey, bucket);
+    } else {
       bucket.totalCredits += ev.cost;
-      bucket.totalTokens += evTotalTokens;
-      if (ev.kind === 'ai_step') bucket.aiStepCredits += ev.cost;
-      if (ev.kind === 'workflow_run') bucket.workflowRunCredits += ev.cost;
-      if (ev.kind === 'conversion') bucket.conversionCredits += ev.cost;
     }
+    if (ev.kind === 'ai_step') bucket.aiStepCredits += ev.cost;
+    if (ev.kind === 'workflow_run') bucket.workflowRunCredits += ev.cost;
+    if (ev.kind === 'conversion') bucket.conversionCredits += ev.cost;
+    bucket.totalTokens += evTotalTokens;
 
     const wfId =
       ev.workflowId ||
@@ -641,7 +429,7 @@ export function getUsageSummary(
         workflowName: wfName,
         runs: 1,
         totalCredits: ev.cost,
-        totalTokens: evTotalTokens,
+        totalTokens: evTotalTokens
       });
     }
   }
@@ -649,19 +437,16 @@ export function getUsageSummary(
   const daily = Array.from(dailyBuckets.values()).sort((a, b) =>
     a.dateKey.localeCompare(b.dateKey)
   );
-  const byWorkflow = Array.from(workflowMap.values()).sort(
-    (a, b) => b.totalCredits - a.totalCredits
-  );
 
   return {
     period,
     totalSpent,
     totalInputTokens,
     totalOutputTokens,
-    totalTokens: totalInputTokens + totalOutputTokens,
+    totalTokens,
     byKind,
     daily,
-    byWorkflow,
-    eventCount: events.length,
+    byWorkflow: Array.from(workflowMap.values()).sort((a, b) => b.totalCredits - a.totalCredits),
+    eventCount: events.length
   };
 }

@@ -32,6 +32,7 @@ import {
 import {
   ConnectionRecord,
   listConnections,
+  refreshConnections,
   subscribeConnections
 } from './connectionsService';
 import { AppIcon, getAppAccentClasses } from './AppIcon';
@@ -160,6 +161,7 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({
   // Keep connection list live if user creates/deletes connections elsewhere
   useEffect(() => {
     if (!app) return;
+    void refreshConnections();
     setConnections(listConnections(app.id));
     return subscribeConnections(() => {
       const next = listConnections(app.id);
@@ -296,11 +298,11 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({
       )
     : null;
 
-  const handleTestStep = () => {
+  const handleTestStep = async () => {
     const mock = generateMockStepOutput(app, activeAction, config);
     if (isAiStep && aiTokenEstimate) {
       const cost = aiTokenEstimate.credits;
-      const spendRes = spendCredits(
+      const spendRes = await spendCredits(
         cost,
         `AI step test: ${stepName || app.name} (${aiTokenEstimate.inputTokens} in / ${aiTokenEstimate.outputTokens} out tokens)`,
         {

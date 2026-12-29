@@ -94,29 +94,12 @@ async function sumBalance(executor: Database | Tx, userId: string): Promise<numb
   return Number(row?.total ?? 0);
 }
 
-/**
- * Serialize all ledger mutations for one user. Under read-committed a
- * balance sum inside a transaction is only a statement snapshot, so two
- * concurrent spends could both pass the check and drive the derived
- * balance negative. Locking the users row first (ensured to exist by
- * `ensureDbUser` before each transaction) makes sum-check-insert atomic
- * per user; every mutation acquires this lock first, so no deadlock cycle.
+/*
+ * D1/SQLite has no row locks and no interactive transactions. Mutations
+ * stay safe through two mechanisms: the globally unique idempotency key
+ * (guarded by findByIdempotencyKey plus UNIQUE-violation handling below)
+ * and, for spends, the single conditional INSERT in spendCredits.
  */
-async function lockUserRow(tx: Tx, userId: string): Promise<void> {
-  // D1/SQLite has no FOR UPDATE row locks and serializes writes through a
-  // single storage thread; the unique idempotency key guards duplicates and
-  // the balance check below is re-read inside the same serialized run.
-  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId));
-}
-
-/**
- * Execute a mutation callback against the database. Postgres used interactive
- * transactions; D1 does not support them, so mutations run sequentially
- * against the single-writer D1 storage (see lockUserRow note).
- */
-async function runSerialized<T>(fn: (tx: Database) => Promise<T>): Promise<T> {
-  return fn(getDb());
-}
 
 async function findByIdempotencyKey(
   executor: Database | Tx,
@@ -171,8 +154,8 @@ export async function ensureWelcomeBonus(
 ): Promise<boolean> {
   const db = getDb();
   await ensureDbUser(userId, profile);
-  return runSerialized(async (tx) => {
-    await lockUserRow(tx, userId);
+  const tx = getDb();
+  {
     const existing = await findByIdempotencyKey(tx, welcomeBonusKey(userId));
     if (existing) return false;
     try {
@@ -190,7 +173,7 @@ export async function ensureWelcomeBonus(
       throw err;
     }
     return true;
-  });
+  }
 }
 
 /**
@@ -205,8 +188,8 @@ export async function ensureDailyRefill(
   const db = getDb();
   await ensureDbUser(userId, profile);
   const key = dailyRefillKey(userId, new Date());
-  return runSerialized(async (tx) => {
-    await lockUserRow(tx, userId);
+  const tx = getDb();
+  {
     const existing = await findByIdempotencyKey(tx, key);
     if (existing) return 0;
     const balance = await sumBalance(tx, userId);
@@ -227,7 +210,7 @@ export async function ensureDailyRefill(
       throw err;
     }
     return amount;
-  });
+  }
 }
 
 export interface SpendCreditsInput {
@@ -238,10 +221,11 @@ export interface SpendCreditsInput {
 }
 
 /**
- * Spend `amount` credits in one transaction (`usage`, negative amount).
- * The balance check and the insert happen in the same transaction, so the
- * balance can never go negative. Replaying the same idempotencyKey returns
- * the original transaction with `duplicate: true` instead of double-charging.
+ * Spend `amount` credits (`usage`, negative amount) as one conditional
+ * INSERT. The row lands only when the scoped idempotency key is unused and
+ * the summed balance covers the amount, so concurrent spends cannot race
+ * the check and drive the balance negative. D1 has no interactive
+ * transactions or row locks to do this with.
  */
 export async function spendCredits(
   userId: string,
@@ -254,51 +238,35 @@ export async function spendCredits(
   const db = getDb();
   await ensureDbUser(userId, profile);
   const scopedKey = spendIdempotencyKey(userId, input.idempotencyKey);
+  const id = randomUUID();
   try {
-    return await runSerialized(async (tx) => {
-      await lockUserRow(tx, userId);
-      const existing = await findByIdempotencyKey(tx, scopedKey);
-      if (existing) {
-        return {
-          ok: true as const,
-          balance: await sumBalance(tx, userId),
-          transaction: existing,
-          duplicate: true,
-        };
-      }
-      const balance = await sumBalance(tx, userId);
-      if (balance < input.amount) {
-        return { ok: false as const, reason: 'insufficient_credits' as const, balance };
-      }
-      const [inserted] = await tx
-        .insert(creditTransactions)
-        .values({
-          id: randomUUID(),
-          userId,
-          amount: -input.amount,
-          type: 'usage',
-          description: input.description,
-          relatedId: input.relatedId ?? null,
-          idempotencyKey: scopedKey,
-        })
-        .returning();
-      return {
-        ok: true as const,
-        balance: balance - input.amount,
-        transaction: toRecord(inserted),
-        duplicate: false,
-      };
-    });
+    await db.run(sql`
+      INSERT INTO credit_transactions
+        (id, user_id, amount, type, description, related_id, idempotency_key, created_at)
+      SELECT
+        ${id}, ${userId}, ${-input.amount}, 'usage', ${input.description},
+        ${input.relatedId ?? null}, ${scopedKey}, CURRENT_TIMESTAMP
+      WHERE NOT EXISTS (
+        SELECT 1 FROM credit_transactions WHERE idempotency_key = ${scopedKey}
+      )
+      AND (
+        SELECT COALESCE(SUM(amount), 0) FROM credit_transactions WHERE user_id = ${userId}
+      ) >= ${input.amount}
+    `);
   } catch (err) {
     // Lost an idempotency race: another request inserted this key first.
-    if (isUniqueViolation(err)) {
-      const existing = await findByIdempotencyKey(db, scopedKey);
-      if (existing) {
-        return { ok: true, balance: await getBalance(userId), transaction: existing, duplicate: true };
-      }
-    }
-    throw err;
+    if (!isUniqueViolation(err)) throw err;
   }
+  const existing = await findByIdempotencyKey(db, scopedKey);
+  if (existing) {
+    return {
+      ok: true as const,
+      balance: await sumBalance(db, userId),
+      transaction: existing,
+      duplicate: existing.id !== id,
+    };
+  }
+  return { ok: false as const, reason: 'insufficient_credits' as const, balance: await sumBalance(db, userId) };
 }
 
 export interface RefundCreditsInput {
@@ -321,8 +289,8 @@ export async function refundCredits(
   await ensureDbUser(userId, profile);
   const scopedKey = refundIdempotencyKey(userId, input.idempotencyKey);
   try {
-    return await runSerialized(async (tx) => {
-      await lockUserRow(tx, userId);
+    const tx = getDb();
+  {
       const existing = await findByIdempotencyKey(tx, scopedKey);
       if (existing) {
         return {
@@ -350,7 +318,7 @@ export async function refundCredits(
         transaction: toRecord(inserted),
         duplicate: false,
       };
-    });
+  }
   } catch (err) {
     if (isUniqueViolation(err)) {
       const existing = await findByIdempotencyKey(db, scopedKey);
