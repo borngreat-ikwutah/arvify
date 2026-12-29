@@ -11,7 +11,9 @@
     "clean": "rm -rf dist .output server.js",
     "db:generate": "drizzle-kit generate",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/platformAdapters.test.ts tests/httpServer.test.ts tests/secretScanner.test.ts tests/dbSchema.test.ts tests/credits.test.ts tests/connectionsCrypto.test.ts tests/aiRateLimit.test.ts"
+    "test": "tsx --test tests/platformAdapters.test.ts tests/httpServer.test.ts tests/secretScanner.test.ts tests/dbSchema.test.ts tests/credits.test.ts tests/connectionsCrypto.test.ts tests/aiRateLimit.test.ts",
+    "deploy": "DEPLOY_TARGET=cloudflare vite build && wrangler deploy",
+    "dev:cf": "wrangler dev"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",
@@ -45,6 +47,7 @@
     "nitro": "^3.0.261221-rc",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "wrangler": "^4.177.0"
   }
 }

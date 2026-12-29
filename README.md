@@ -24,3 +24,16 @@ Web: http://localhost:3000 · API health: http://localhost:4000/api/health
 The Hono API currently owns credits and connections; the remaining server
 routes (copilot, integrations, publish, knowledge) still live in `apps/web`
 and migrate incrementally. See `PRD.md` §9–10.
+
+## Deployment (Cloudflare Workers + CI/CD)
+
+Both apps deploy as Workers (`apps/web/wrangler.toml`, `apps/api/wrangler.toml`).
+Production deploys run in GitHub Actions (`.github/workflows/deploy.yml`) using
+the Cloudflare account owner's repo secrets — `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` — never a local wrangler login.
+
+- API auth is **Better Auth** (`apps/api/src/auth.ts`, email/password + sessions
+  on Postgres); runtime secrets: `DATABASE_URL`, `BETTER_AUTH_SECRET`,
+  `CONNECTIONS_ENCRYPTION_KEY`. The web app's Firebase client auth migrates next.
+- Local checks without deploying: `bunx wrangler deploy --dry-run` in each app
+  (web: run `DEPLOY_TARGET=cloudflare bun run build` first).

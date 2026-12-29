@@ -12,3 +12,6 @@ coverage/
 .aistudio/
 
 .turbo/
+
+.wrangler/
+.output/

@@ -1,0 +1,76 @@
+name: Deploy to Cloudflare Workers
+
+# Deploys run in CI with the Cloudflare ACCOUNT OWNER's token/ID stored as
+# repo secrets — never a developer's local wrangler login.
+# Required repo secrets:
+#   CLOUDFLARE_API_TOKEN   (Workers Scripts: Edit)
+#   CLOUDFLARE_ACCOUNT_ID
+# Runtime secrets are set on the Workers themselves (wrangler secret put):
+#   API: DATABASE_URL, BETTER_AUTH_SECRET, CONNECTIONS_ENCRYPTION_KEY
+#   Web: GEMINI_API_KEY, DATABASE_URL, CONNECTIONS_ENCRYPTION_KEY
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            api:
+              - 'apps/api/**'
+              - 'packages/db/**'
+            web:
+              - 'apps/web/**'
+              - 'packages/db/**'
+
+  deploy-api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bunx turbo run lint test build --filter=@arvify/api
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/api
+
+  deploy-web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bunx turbo run lint test --filter=@arvify/web
+      - name: Build Cloudflare preset
+        run: bun run build
+        working-directory: apps/web
+        env:
+          DEPLOY_TARGET: cloudflare
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/web
+          command: deploy
+        env:
+          DEPLOY_TARGET: cloudflare

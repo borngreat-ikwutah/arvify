@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { verifyFirebaseBearerToken, type VerifiedCaller } from './firebaseAdmin';
+import { getAuth, getCaller, type VerifiedCaller } from './auth';
 import { isDbConfigured } from '@arvify/db/client';
 import {
   ensureDailyRefill,
@@ -22,7 +22,15 @@ type Env = { Variables: { caller: VerifiedCaller } };
 
 const app = new Hono<Env>();
 
-app.use('*', cors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000' }));
+app.use(
+  '*',
+  cors({
+    origin: (_origin, c) =>
+      (c.env as { WEB_ORIGIN?: string } | undefined)?.WEB_ORIGIN ??
+      process.env.WEB_ORIGIN ??
+      'http://localhost:3000',
+  }),
+);
 
 app.get('/api/health', (c) => c.json({ ok: true, service: '@arvify/api' }));
 
@@ -30,8 +38,16 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v.trim() : '';
 }
 
+// Better Auth endpoints: sign-up/sign-in/email+password, sessions, OAuth.
+app.all('/api/auth/*', async (c) => {
+  if (!isDbConfigured()) {
+    return c.json({ ok: false, error: 'Auth store not configured.' }, 503);
+  }
+  return getAuth().handler(c.req.raw);
+});
+
 async function requireCaller(c: any, message: string) {
-  const caller = await verifyFirebaseBearerToken(c.req.raw);
+  const caller = await getCaller(c.req.raw);
   if (!caller) return c.json({ ok: false, error: message }, 401);
   c.set('caller', caller);
   return null;
@@ -244,8 +260,10 @@ app.delete('/api/connections/:id', async (c) => {
 
 export { app };
 
-const port = Number(process.env.PORT ?? 4000);
-if (import.meta.main) {
-  Bun.serve({ port, fetch: app.fetch });
-  console.log(`@arvify/api listening on http://localhost:${port}`);
-}
+// Workers entrypoint. The `port` field is honored by Bun's runtime when the
+// file is executed directly (`bun src/index.ts`) and ignored by Workers,
+// which only uses `fetch`.
+export default {
+  port: Number(typeof process !== 'undefined' ? process.env.PORT : undefined) || 4000,
+  fetch: app.fetch,
+};

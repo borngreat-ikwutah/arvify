@@ -14,6 +14,10 @@ export default defineConfig(() => {
     plugins: [
       tanstackStart(),
       nitro({
+        // Default: Node server (.output/server/index.mjs for `bun run start`).
+        // DEPLOY_TARGET=cloudflare (used by `bun run deploy`) switches Nitro to
+        // the Workers preset; wrangler.toml serves .output/server + assets.
+        preset: process.env.DEPLOY_TARGET === 'cloudflare' ? 'cloudflare-module' : undefined,
         traceDeps: ['firebase-admin', '@google-cloud/firestore', '@google/genai'],
       }),
       react(),
