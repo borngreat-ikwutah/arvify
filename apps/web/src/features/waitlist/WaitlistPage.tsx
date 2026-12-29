@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { AlertCircle, ArrowLeft, Check, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Loader2 } from 'lucide-react';
 import { ArvifyLogo } from '@/features/landing/components/ArvifyLogo';
 import { API_BASE_URL } from '@/shared/platform/apiClient';
 
@@ -171,14 +171,6 @@ export function WaitlistPage() {
           ))}
         </ul>
 
-        <Link
-          to="/"
-          preload="intent"
-          className="mt-10 inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-medium text-landing-muted underline-offset-4 hover:text-landing-heading hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to home
-        </Link>
       </main>
     </div>
   );
