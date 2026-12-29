@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { AlertCircle, ArrowLeft, Check, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Loader2 } from 'lucide-react';
 import { ArvifyLogo } from '@/features/landing/components/ArvifyLogo';
 import { API_BASE_URL } from '@/shared/platform/apiClient';
 
@@ -48,14 +48,7 @@ export function WaitlistPage() {
         <Link to="/" preload="intent" aria-label="Arvify home" className="inline-flex min-h-[44px] items-center">
           <ArvifyLogo />
         </Link>
-        <Link
-          to="/sign-in"
-          search={{ redirect: '/app' }}
-          preload="intent"
-          className="inline-flex min-h-[44px] items-center text-[14px] font-semibold text-landing-heading underline-offset-4 hover:underline"
-        >
-          Sign in
-        </Link>
+
       </header>
 
       <main className="mx-auto flex w-full max-w-[1200px] flex-col items-center px-5 pt-10 pb-20 text-center sm:px-8 lg:pt-16">
@@ -66,7 +59,7 @@ export function WaitlistPage() {
           Get in <span className="text-landing-accent">early.</span>
         </h1>
         <p className="mt-5 max-w-[48ch] text-balance text-[17px] leading-relaxed text-landing-muted">
-          Join the waitlist for first access to Arvify Pro — convert workflows between Make, n8n,
+          Join the waitlist for first access to Arvify — convert workflows between Make, n8n,
           Zapier, and Dify, and share them without sharing your keys.
         </p>
 
@@ -178,14 +171,6 @@ export function WaitlistPage() {
           ))}
         </ul>
 
-        <Link
-          to="/"
-          preload="intent"
-          className="mt-10 inline-flex min-h-[44px] items-center gap-1.5 text-[14px] font-medium text-landing-muted underline-offset-4 hover:text-landing-heading hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to home
-        </Link>
       </main>
     </div>
   );

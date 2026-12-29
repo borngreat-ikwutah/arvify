@@ -1,14 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { createGeminiClient, isAiRateLimited } from '@/server/gemini.server';
 import { createCorrelationId, jsonResponse, logServerError } from '@/server/http.server';
-import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
+import { verifySessionBearer } from '@/server/session.server';
 import { rankKnowledgeChunks } from '@/server/knowledge.server';
 
 export const Route = createFileRoute('/api/knowledge/retrieve')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const caller = await verifyFirebaseBearerToken(request);
+        const caller = await verifySessionBearer(request);
         if (!caller) {
           return jsonResponse({ ok: false, error: 'Sign in to search this knowledge base.' }, 401);
         }

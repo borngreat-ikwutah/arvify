@@ -237,7 +237,7 @@ export function SignInModal({ open, onClose, onSignIn, onOpenApp }: SignInModalP
 
         <p className="mt-2 text-sm leading-relaxed text-landing-muted">
           This preview toggles a signed-in header locally (+50 free credits with daily refill). No
-          password is stored or sent anywhere. Real Firebase Auth sign-in lives inside the full
+          password is stored or sent anywhere. Real sign-in lives inside the full
           Arvify app.
         </p>
 

@@ -1,15 +1,18 @@
-import { auth } from '@/shared/platform/firebase';
+import { authClient } from './apiAuth';
 
 /**
- * Fetch wrapper that attaches the caller's Firebase ID token.
- * Throws when nobody is signed in — the gated /api routes reject anonymous calls.
+ * Attach the Better Auth bearer token. Web server routes verify it by
+ * forwarding the header to the api get-session endpoint. The session
+ * cookie lives on the api domain and never reaches this origin.
  */
 export async function authedFetch(input: string, init: RequestInit = {}): Promise<Response> {
-  const idToken = await auth.currentUser?.getIdToken();
-  if (!idToken) {
+  const session = await authClient.getSession();
+  const token = session.data?.session?.token;
+  if (!token) {
     throw new Error('Sign in to continue.');
   }
   const headers = new Headers(init.headers);
-  headers.set('Authorization', `Bearer ${idToken}`);
+  headers.set('Authorization', `Bearer ${token}`);
+  if (!headers.has('content-type')) headers.set('content-type', 'application/json');
   return fetch(input, { ...init, headers });
 }

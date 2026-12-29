@@ -16,6 +16,7 @@ import { Route as ConvertRouteImport } from './routes/convert'
 import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as FaqRouteImport } from './routes/faq'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as HomeRouteImport } from './routes/home'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
 import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as SafeSharingRouteImport } from './routes/safe-sharing'
@@ -28,15 +29,10 @@ import { Route as ApiCopilotChatRouteImport } from './routes/api/copilot/chat'
 import { Route as ApiCopilotGenerateReadmeRouteImport } from './routes/api/copilot/generate-readme'
 import { Route as ApiCopilotReviewPrRouteImport } from './routes/api/copilot/review-pr'
 import { Route as ApiIntegrationsStatusRouteImport } from './routes/api/integrations/status'
-import { Route as ApiInvitesAcceptRouteImport } from './routes/api/invites/accept'
-import { Route as ApiInvitesPendingRouteImport } from './routes/api/invites/pending'
 import { Route as ApiKnowledgeAskRouteImport } from './routes/api/knowledge/ask'
 import { Route as ApiKnowledgeRetrieveRouteImport } from './routes/api/knowledge/retrieve'
-import { Route as ApiPublicExploreRouteImport } from './routes/api/public/explore'
-import { Route as ApiPublishIndexRouteImport } from './routes/api/publish/index'
 import { Route as ApiPublishCheckRouteImport } from './routes/api/publish/check'
 import { Route as ApiTemplatesSanitizeRouteImport } from './routes/api/templates/sanitize'
-import { Route as ApiWorkflowsShareRouteImport } from './routes/api/workflows/share'
 import { Route as ApiWorkflowsTestRunRouteImport } from './routes/api/workflows/test-run'
 import { Route as ApiIntegrationsDifyFetchAppsRouteImport } from './routes/api/integrations/dify/fetch-apps'
 import { Route as ApiIntegrationsDifyImportDslRouteImport } from './routes/api/integrations/dify/import-dsl'
@@ -46,8 +42,6 @@ import { Route as ApiIntegrationsN8nDeployWorkflowRouteImport } from './routes/a
 import { Route as ApiIntegrationsN8nExecuteWorkflowRouteImport } from './routes/api/integrations/n8n/execute-workflow'
 import { Route as ApiIntegrationsN8nFetchWorkflowsRouteImport } from './routes/api/integrations/n8n/fetch-workflows'
 import { Route as ApiIntegrationsN8nTestConnectionRouteImport } from './routes/api/integrations/n8n/test-connection'
-import { Route as ApiPublicWorkflowsIdRouteImport } from './routes/api/public/workflows/$id'
-import { Route as ApiPublicWorkspacesIdRouteImport } from './routes/api/public/workspaces/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -82,6 +76,11 @@ const FaqRoute = FaqRouteImport.update({
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HomeRoute = HomeRouteImport.update({
+  id: '/home',
+  path: '/home',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HowItWorksRoute = HowItWorksRouteImport.update({
@@ -145,16 +144,6 @@ const ApiIntegrationsStatusRoute = ApiIntegrationsStatusRouteImport.update({
   path: '/api/integrations/status',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiInvitesAcceptRoute = ApiInvitesAcceptRouteImport.update({
-  id: '/api/invites/accept',
-  path: '/api/invites/accept',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiInvitesPendingRoute = ApiInvitesPendingRouteImport.update({
-  id: '/api/invites/pending',
-  path: '/api/invites/pending',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiKnowledgeAskRoute = ApiKnowledgeAskRouteImport.update({
   id: '/api/knowledge/ask',
   path: '/api/knowledge/ask',
@@ -165,16 +154,6 @@ const ApiKnowledgeRetrieveRoute = ApiKnowledgeRetrieveRouteImport.update({
   path: '/api/knowledge/retrieve',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicExploreRoute = ApiPublicExploreRouteImport.update({
-  id: '/api/public/explore',
-  path: '/api/public/explore',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPublishIndexRoute = ApiPublishIndexRouteImport.update({
-  id: '/api/publish/',
-  path: '/api/publish/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPublishCheckRoute = ApiPublishCheckRouteImport.update({
   id: '/api/publish/check',
   path: '/api/publish/check',
@@ -183,11 +162,6 @@ const ApiPublishCheckRoute = ApiPublishCheckRouteImport.update({
 const ApiTemplatesSanitizeRoute = ApiTemplatesSanitizeRouteImport.update({
   id: '/api/templates/sanitize',
   path: '/api/templates/sanitize',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWorkflowsShareRoute = ApiWorkflowsShareRouteImport.update({
-  id: '/api/workflows/share',
-  path: '/api/workflows/share',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWorkflowsTestRunRoute = ApiWorkflowsTestRunRouteImport.update({
@@ -243,16 +217,6 @@ const ApiIntegrationsN8nTestConnectionRoute =
     path: '/api/integrations/n8n/test-connection',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicWorkflowsIdRoute = ApiPublicWorkflowsIdRouteImport.update({
-  id: '/api/public/workflows/$id',
-  path: '/api/public/workflows/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPublicWorkspacesIdRoute = ApiPublicWorkspacesIdRouteImport.update({
-  id: '/api/public/workspaces/$id',
-  path: '/api/public/workspaces/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -262,6 +226,7 @@ export interface FileRoutesByFullPath {
   '/credits': typeof CreditsRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/home': typeof HomeRoute
   '/how-it-works': typeof HowItWorksRoute
   '/marketplace': typeof MarketplaceRoute
   '/safe-sharing': typeof SafeSharingRoute
@@ -274,16 +239,11 @@ export interface FileRoutesByFullPath {
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
   '/api/integrations/status': typeof ApiIntegrationsStatusRoute
-  '/api/invites/accept': typeof ApiInvitesAcceptRoute
-  '/api/invites/pending': typeof ApiInvitesPendingRoute
   '/api/knowledge/ask': typeof ApiKnowledgeAskRoute
   '/api/knowledge/retrieve': typeof ApiKnowledgeRetrieveRoute
-  '/api/public/explore': typeof ApiPublicExploreRoute
   '/api/publish/check': typeof ApiPublishCheckRoute
   '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
-  '/api/workflows/share': typeof ApiWorkflowsShareRoute
   '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
-  '/api/publish/': typeof ApiPublishIndexRoute
   '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
   '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
   '/api/integrations/dify/run-workflow': typeof ApiIntegrationsDifyRunWorkflowRoute
@@ -292,8 +252,6 @@ export interface FileRoutesByFullPath {
   '/api/integrations/n8n/execute-workflow': typeof ApiIntegrationsN8nExecuteWorkflowRoute
   '/api/integrations/n8n/fetch-workflows': typeof ApiIntegrationsN8nFetchWorkflowsRoute
   '/api/integrations/n8n/test-connection': typeof ApiIntegrationsN8nTestConnectionRoute
-  '/api/public/workflows/$id': typeof ApiPublicWorkflowsIdRoute
-  '/api/public/workspaces/$id': typeof ApiPublicWorkspacesIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -303,6 +261,7 @@ export interface FileRoutesByTo {
   '/credits': typeof CreditsRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/home': typeof HomeRoute
   '/how-it-works': typeof HowItWorksRoute
   '/marketplace': typeof MarketplaceRoute
   '/safe-sharing': typeof SafeSharingRoute
@@ -315,16 +274,11 @@ export interface FileRoutesByTo {
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
   '/api/integrations/status': typeof ApiIntegrationsStatusRoute
-  '/api/invites/accept': typeof ApiInvitesAcceptRoute
-  '/api/invites/pending': typeof ApiInvitesPendingRoute
   '/api/knowledge/ask': typeof ApiKnowledgeAskRoute
   '/api/knowledge/retrieve': typeof ApiKnowledgeRetrieveRoute
-  '/api/public/explore': typeof ApiPublicExploreRoute
   '/api/publish/check': typeof ApiPublishCheckRoute
   '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
-  '/api/workflows/share': typeof ApiWorkflowsShareRoute
   '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
-  '/api/publish': typeof ApiPublishIndexRoute
   '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
   '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
   '/api/integrations/dify/run-workflow': typeof ApiIntegrationsDifyRunWorkflowRoute
@@ -333,8 +287,6 @@ export interface FileRoutesByTo {
   '/api/integrations/n8n/execute-workflow': typeof ApiIntegrationsN8nExecuteWorkflowRoute
   '/api/integrations/n8n/fetch-workflows': typeof ApiIntegrationsN8nFetchWorkflowsRoute
   '/api/integrations/n8n/test-connection': typeof ApiIntegrationsN8nTestConnectionRoute
-  '/api/public/workflows/$id': typeof ApiPublicWorkflowsIdRoute
-  '/api/public/workspaces/$id': typeof ApiPublicWorkspacesIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -345,6 +297,7 @@ export interface FileRoutesById {
   '/credits': typeof CreditsRoute
   '/faq': typeof FaqRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/home': typeof HomeRoute
   '/how-it-works': typeof HowItWorksRoute
   '/marketplace': typeof MarketplaceRoute
   '/safe-sharing': typeof SafeSharingRoute
@@ -357,16 +310,11 @@ export interface FileRoutesById {
   '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
   '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
   '/api/integrations/status': typeof ApiIntegrationsStatusRoute
-  '/api/invites/accept': typeof ApiInvitesAcceptRoute
-  '/api/invites/pending': typeof ApiInvitesPendingRoute
   '/api/knowledge/ask': typeof ApiKnowledgeAskRoute
   '/api/knowledge/retrieve': typeof ApiKnowledgeRetrieveRoute
-  '/api/public/explore': typeof ApiPublicExploreRoute
   '/api/publish/check': typeof ApiPublishCheckRoute
   '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
-  '/api/workflows/share': typeof ApiWorkflowsShareRoute
   '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
-  '/api/publish/': typeof ApiPublishIndexRoute
   '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
   '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
   '/api/integrations/dify/run-workflow': typeof ApiIntegrationsDifyRunWorkflowRoute
@@ -375,8 +323,6 @@ export interface FileRoutesById {
   '/api/integrations/n8n/execute-workflow': typeof ApiIntegrationsN8nExecuteWorkflowRoute
   '/api/integrations/n8n/fetch-workflows': typeof ApiIntegrationsN8nFetchWorkflowsRoute
   '/api/integrations/n8n/test-connection': typeof ApiIntegrationsN8nTestConnectionRoute
-  '/api/public/workflows/$id': typeof ApiPublicWorkflowsIdRoute
-  '/api/public/workspaces/$id': typeof ApiPublicWorkspacesIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -388,6 +334,7 @@ export interface FileRouteTypes {
     | '/credits'
     | '/faq'
     | '/forgot-password'
+    | '/home'
     | '/how-it-works'
     | '/marketplace'
     | '/safe-sharing'
@@ -400,16 +347,11 @@ export interface FileRouteTypes {
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
     | '/api/integrations/status'
-    | '/api/invites/accept'
-    | '/api/invites/pending'
     | '/api/knowledge/ask'
     | '/api/knowledge/retrieve'
-    | '/api/public/explore'
     | '/api/publish/check'
     | '/api/templates/sanitize'
-    | '/api/workflows/share'
     | '/api/workflows/test-run'
-    | '/api/publish/'
     | '/api/integrations/dify/fetch-apps'
     | '/api/integrations/dify/import-dsl'
     | '/api/integrations/dify/run-workflow'
@@ -418,8 +360,6 @@ export interface FileRouteTypes {
     | '/api/integrations/n8n/execute-workflow'
     | '/api/integrations/n8n/fetch-workflows'
     | '/api/integrations/n8n/test-connection'
-    | '/api/public/workflows/$id'
-    | '/api/public/workspaces/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -429,6 +369,7 @@ export interface FileRouteTypes {
     | '/credits'
     | '/faq'
     | '/forgot-password'
+    | '/home'
     | '/how-it-works'
     | '/marketplace'
     | '/safe-sharing'
@@ -441,16 +382,11 @@ export interface FileRouteTypes {
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
     | '/api/integrations/status'
-    | '/api/invites/accept'
-    | '/api/invites/pending'
     | '/api/knowledge/ask'
     | '/api/knowledge/retrieve'
-    | '/api/public/explore'
     | '/api/publish/check'
     | '/api/templates/sanitize'
-    | '/api/workflows/share'
     | '/api/workflows/test-run'
-    | '/api/publish'
     | '/api/integrations/dify/fetch-apps'
     | '/api/integrations/dify/import-dsl'
     | '/api/integrations/dify/run-workflow'
@@ -459,8 +395,6 @@ export interface FileRouteTypes {
     | '/api/integrations/n8n/execute-workflow'
     | '/api/integrations/n8n/fetch-workflows'
     | '/api/integrations/n8n/test-connection'
-    | '/api/public/workflows/$id'
-    | '/api/public/workspaces/$id'
   id:
     | '__root__'
     | '/'
@@ -470,6 +404,7 @@ export interface FileRouteTypes {
     | '/credits'
     | '/faq'
     | '/forgot-password'
+    | '/home'
     | '/how-it-works'
     | '/marketplace'
     | '/safe-sharing'
@@ -482,16 +417,11 @@ export interface FileRouteTypes {
     | '/api/copilot/generate-readme'
     | '/api/copilot/review-pr'
     | '/api/integrations/status'
-    | '/api/invites/accept'
-    | '/api/invites/pending'
     | '/api/knowledge/ask'
     | '/api/knowledge/retrieve'
-    | '/api/public/explore'
     | '/api/publish/check'
     | '/api/templates/sanitize'
-    | '/api/workflows/share'
     | '/api/workflows/test-run'
-    | '/api/publish/'
     | '/api/integrations/dify/fetch-apps'
     | '/api/integrations/dify/import-dsl'
     | '/api/integrations/dify/run-workflow'
@@ -500,8 +430,6 @@ export interface FileRouteTypes {
     | '/api/integrations/n8n/execute-workflow'
     | '/api/integrations/n8n/fetch-workflows'
     | '/api/integrations/n8n/test-connection'
-    | '/api/public/workflows/$id'
-    | '/api/public/workspaces/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -512,6 +440,7 @@ export interface RootRouteChildren {
   CreditsRoute: typeof CreditsRoute
   FaqRoute: typeof FaqRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
+  HomeRoute: typeof HomeRoute
   HowItWorksRoute: typeof HowItWorksRoute
   MarketplaceRoute: typeof MarketplaceRoute
   SafeSharingRoute: typeof SafeSharingRoute
@@ -524,16 +453,11 @@ export interface RootRouteChildren {
   ApiCopilotGenerateReadmeRoute: typeof ApiCopilotGenerateReadmeRoute
   ApiCopilotReviewPrRoute: typeof ApiCopilotReviewPrRoute
   ApiIntegrationsStatusRoute: typeof ApiIntegrationsStatusRoute
-  ApiInvitesAcceptRoute: typeof ApiInvitesAcceptRoute
-  ApiInvitesPendingRoute: typeof ApiInvitesPendingRoute
   ApiKnowledgeAskRoute: typeof ApiKnowledgeAskRoute
   ApiKnowledgeRetrieveRoute: typeof ApiKnowledgeRetrieveRoute
-  ApiPublicExploreRoute: typeof ApiPublicExploreRoute
   ApiPublishCheckRoute: typeof ApiPublishCheckRoute
   ApiTemplatesSanitizeRoute: typeof ApiTemplatesSanitizeRoute
-  ApiWorkflowsShareRoute: typeof ApiWorkflowsShareRoute
   ApiWorkflowsTestRunRoute: typeof ApiWorkflowsTestRunRoute
-  ApiPublishIndexRoute: typeof ApiPublishIndexRoute
   ApiIntegrationsDifyFetchAppsRoute: typeof ApiIntegrationsDifyFetchAppsRoute
   ApiIntegrationsDifyImportDslRoute: typeof ApiIntegrationsDifyImportDslRoute
   ApiIntegrationsDifyRunWorkflowRoute: typeof ApiIntegrationsDifyRunWorkflowRoute
@@ -542,8 +466,6 @@ export interface RootRouteChildren {
   ApiIntegrationsN8nExecuteWorkflowRoute: typeof ApiIntegrationsN8nExecuteWorkflowRoute
   ApiIntegrationsN8nFetchWorkflowsRoute: typeof ApiIntegrationsN8nFetchWorkflowsRoute
   ApiIntegrationsN8nTestConnectionRoute: typeof ApiIntegrationsN8nTestConnectionRoute
-  ApiPublicWorkflowsIdRoute: typeof ApiPublicWorkflowsIdRoute
-  ApiPublicWorkspacesIdRoute: typeof ApiPublicWorkspacesIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -595,6 +517,13 @@ declare module '@tanstack/react-router' {
       path: '/forgot-password'
       fullPath: '/forgot-password'
       preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/home': {
+      id: '/home'
+      path: '/home'
+      fullPath: '/home'
+      preLoaderRoute: typeof HomeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/how-it-works': {
@@ -681,20 +610,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiIntegrationsStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/invites/accept': {
-      id: '/api/invites/accept'
-      path: '/api/invites/accept'
-      fullPath: '/api/invites/accept'
-      preLoaderRoute: typeof ApiInvitesAcceptRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/invites/pending': {
-      id: '/api/invites/pending'
-      path: '/api/invites/pending'
-      fullPath: '/api/invites/pending'
-      preLoaderRoute: typeof ApiInvitesPendingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/knowledge/ask': {
       id: '/api/knowledge/ask'
       path: '/api/knowledge/ask'
@@ -709,20 +624,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiKnowledgeRetrieveRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/explore': {
-      id: '/api/public/explore'
-      path: '/api/public/explore'
-      fullPath: '/api/public/explore'
-      preLoaderRoute: typeof ApiPublicExploreRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/publish/': {
-      id: '/api/publish/'
-      path: '/api/publish'
-      fullPath: '/api/publish/'
-      preLoaderRoute: typeof ApiPublishIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/publish/check': {
       id: '/api/publish/check'
       path: '/api/publish/check'
@@ -735,13 +636,6 @@ declare module '@tanstack/react-router' {
       path: '/api/templates/sanitize'
       fullPath: '/api/templates/sanitize'
       preLoaderRoute: typeof ApiTemplatesSanitizeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workflows/share': {
-      id: '/api/workflows/share'
-      path: '/api/workflows/share'
-      fullPath: '/api/workflows/share'
-      preLoaderRoute: typeof ApiWorkflowsShareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/workflows/test-run': {
@@ -807,20 +701,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiIntegrationsN8nTestConnectionRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/workflows/$id': {
-      id: '/api/public/workflows/$id'
-      path: '/api/public/workflows/$id'
-      fullPath: '/api/public/workflows/$id'
-      preLoaderRoute: typeof ApiPublicWorkflowsIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/workspaces/$id': {
-      id: '/api/public/workspaces/$id'
-      path: '/api/public/workspaces/$id'
-      fullPath: '/api/public/workspaces/$id'
-      preLoaderRoute: typeof ApiPublicWorkspacesIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -832,6 +712,7 @@ const rootRouteChildren: RootRouteChildren = {
   CreditsRoute: CreditsRoute,
   FaqRoute: FaqRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
+  HomeRoute: HomeRoute,
   HowItWorksRoute: HowItWorksRoute,
   MarketplaceRoute: MarketplaceRoute,
   SafeSharingRoute: SafeSharingRoute,
@@ -844,16 +725,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCopilotGenerateReadmeRoute: ApiCopilotGenerateReadmeRoute,
   ApiCopilotReviewPrRoute: ApiCopilotReviewPrRoute,
   ApiIntegrationsStatusRoute: ApiIntegrationsStatusRoute,
-  ApiInvitesAcceptRoute: ApiInvitesAcceptRoute,
-  ApiInvitesPendingRoute: ApiInvitesPendingRoute,
   ApiKnowledgeAskRoute: ApiKnowledgeAskRoute,
   ApiKnowledgeRetrieveRoute: ApiKnowledgeRetrieveRoute,
-  ApiPublicExploreRoute: ApiPublicExploreRoute,
   ApiPublishCheckRoute: ApiPublishCheckRoute,
   ApiTemplatesSanitizeRoute: ApiTemplatesSanitizeRoute,
-  ApiWorkflowsShareRoute: ApiWorkflowsShareRoute,
   ApiWorkflowsTestRunRoute: ApiWorkflowsTestRunRoute,
-  ApiPublishIndexRoute: ApiPublishIndexRoute,
   ApiIntegrationsDifyFetchAppsRoute: ApiIntegrationsDifyFetchAppsRoute,
   ApiIntegrationsDifyImportDslRoute: ApiIntegrationsDifyImportDslRoute,
   ApiIntegrationsDifyRunWorkflowRoute: ApiIntegrationsDifyRunWorkflowRoute,
@@ -864,8 +740,6 @@ const rootRouteChildren: RootRouteChildren = {
     ApiIntegrationsN8nExecuteWorkflowRoute,
   ApiIntegrationsN8nFetchWorkflowsRoute: ApiIntegrationsN8nFetchWorkflowsRoute,
   ApiIntegrationsN8nTestConnectionRoute: ApiIntegrationsN8nTestConnectionRoute,
-  ApiPublicWorkflowsIdRoute: ApiPublicWorkflowsIdRoute,
-  ApiPublicWorkspacesIdRoute: ApiPublicWorkspacesIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

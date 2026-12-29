@@ -353,7 +353,7 @@ export const CREDIT_PACKS = [
 
 export const REAL_VS_COMING_SOON = {
   live: [
-    'Firebase Auth sign-in',
+    'Email sign-in',
     'Cloud Autoship workspace persistence',
     'Server-side secret scanning before publish',
     'Gmail & Google Sheets OAuth (read/send/append with confirmation)',
@@ -406,6 +406,6 @@ export const FAQ_ITEMS = [
   {
     question: 'What is live in the full Arvify app vs. demo mode here?',
     answer:
-      'This standalone landing page runs local demos only. Inside the full Arvify app, Firebase Auth, cloud Autoship persistence, server-side secret scanning, Gmail and Google Sheets OAuth, n8n/Make/Zapier/Dify adapters, and Ask Arvify are live. Payment checkout, billing webhooks, unattended cron execution, and paid creator payouts are still coming soon.',
+      'This standalone landing page runs local demos only. Inside the full Arvify app, Email sign-in, Autoship persistence, server-side secret scanning, Gmail and Google Sheets OAuth, n8n/Make/Zapier/Dify adapters, and Ask Arvify are live. Payment checkout, billing webhooks, unattended cron execution, and paid creator payouts are still coming soon.',
   },
 ];

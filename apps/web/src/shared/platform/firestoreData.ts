@@ -1,23 +1,8 @@
 /**
- * Firestore Real-time Persistence & Synchronization Service
- * Handles Workspaces, Code Resources, Workflows, and User-Isolated Vault Secrets
+ * Local data layer (formerly Firestore-backed).
+ * One JSON document in localStorage maps path -> record; every exported
+ * function keeps its previous name, signature, and return shape.
  */
-import {
-  collection,
-  collectionGroup,
-  doc,
-  query,
-  where,
-  onSnapshot,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  getDocs,
-  getDoc,
-  orderBy,
-  limit
-} from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
   ProjectWorkspace,
   CodeResource,
@@ -57,350 +42,238 @@ function stripUndefinedDeep<T>(val: T): T {
   return val;
 }
 
-/**
- * Bootstrap starter data for newly registered users.
- * Intentionally leaves user workspaces and workflows empty so pre-loaded
- * examples remain separated in the "Examples" section until the user creates their own work.
- */
+function cloneValue<T>(val: T): T {
+  if (val === undefined || val === null || typeof val !== 'object') return val;
+  try {
+    return structuredClone(val);
+  } catch {
+    return JSON.parse(JSON.stringify(val)) as T;
+  }
+}
+
+// --- Local store -------------------------------------------------------
+
+const STORE_KEY = 'arvify-local-store:v1';
+type StoreRecord = Record<string, any>;
+
+let cache: StoreRecord | null = null;
+let storageListenerRegistered = false;
+const listeners = new Set<{ prefix: string; isDoc: boolean; cb: () => void }>();
+
+function storageAvailable(): boolean {
+  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+}
+
+function ensureCache(): StoreRecord {
+  if (cache) return cache;
+  cache = {};
+  if (storageAvailable()) {
+    try {
+      const raw = window.localStorage.getItem(STORE_KEY);
+      if (raw) cache = JSON.parse(raw) as StoreRecord;
+    } catch {
+      cache = {};
+    }
+    if (!storageListenerRegistered) {
+      storageListenerRegistered = true;
+      window.addEventListener('storage', (event) => {
+        if (event.key !== STORE_KEY) return;
+        try {
+          cache = event.newValue ? (JSON.parse(event.newValue) as StoreRecord) : {};
+        } catch {
+          cache = {};
+        }
+        for (const entry of Array.from(listeners)) entry.cb();
+      });
+    }
+  }
+  return cache;
+}
+
+function persistCache() {
+  if (!storageAvailable() || !cache) return;
+  try {
+    window.localStorage.setItem(STORE_KEY, JSON.stringify(cache));
+  } catch (err) {
+    console.warn('Local store persist warning:', err);
+  }
+}
+
+function notifyListeners(changedPath: string) {
+  for (const entry of Array.from(listeners)) {
+    const hit = entry.isDoc
+      ? changedPath === entry.prefix || changedPath.startsWith(`${entry.prefix}/`)
+      : changedPath.startsWith(entry.prefix);
+    if (hit) entry.cb();
+  }
+}
+
+function getLocalDoc<T>(path: string): T | undefined {
+  const store = ensureCache();
+  return path in store ? (cloneValue(store[path]) as T) : undefined;
+}
+
+function setLocalDoc(path: string, value: unknown) {
+  const store = ensureCache();
+  store[path] = cloneValue(stripUndefinedDeep(value));
+  persistCache();
+  notifyListeners(path);
+}
+
+function deleteLocalDoc(path: string) {
+  const store = ensureCache();
+  if (!(path in store)) return;
+  delete store[path];
+  persistCache();
+  notifyListeners(path);
+}
+
+function patchLocalDoc(path: string, patch: Record<string, any>) {
+  const existing = getLocalDoc<Record<string, any>>(path);
+  if (!existing) return;
+  setLocalDoc(path, { ...existing, ...patch });
+}
+
+function listEntries(prefix: string): Array<{ path: string; value: any }> {
+  const store = ensureCache();
+  const p = prefix.endsWith('/') ? prefix : `${prefix}/`;
+  return Object.entries(store)
+    .filter(([path]) => path.startsWith(p) && !path.slice(p.length).includes('/'))
+    .map(([path, value]) => ({ path, value: cloneValue(value) }));
+}
+
+function listCollection<T>(prefix: string): T[] {
+  return listEntries(prefix).map((e) => e.value as T);
+}
+
+function scanEntries(): Array<{ path: string; value: any }> {
+  const store = ensureCache();
+  return Object.entries(store).map(([path, value]) => ({ path, value: cloneValue(value) }));
+}
+
+function subscribeLocal(prefix: string, isDoc: boolean, cb: () => void): () => void {
+  ensureCache();
+  const entry = {
+    prefix: isDoc || prefix.endsWith('/') ? prefix : `${prefix}/`,
+    isDoc,
+    cb
+  };
+  listeners.add(entry);
+  queueMicrotask(cb);
+  return () => {
+    listeners.delete(entry);
+  };
+}
+
+// --- Workspaces ---------------------------------------------------------
+
 export async function bootstrapInitialUserData(_user: UserProfile) {
   return;
 }
 
-/**
- * Save or update lightweight workspace metadata in Firestore AND persist
- * content-addressable blobs, commit indexes, branches, and PRs into subcollections
- * to bypass Firestore's 1 MiB document ceiling.
- */
 export async function persistWorkspace(workspace: ProjectWorkspace, userId: string) {
-  const path = `workspaces/${workspace.id}`;
   const now = new Date().toISOString();
-
   try {
-    // 1. Strip large inline trees/blobs from root workspace document
-    const {
-      commits = [],
-      branches = [],
-      pullRequests = [],
-      files = {},
-      ...rootMeta
-    } = workspace;
+    const existing = getLocalDoc<ProjectWorkspace>(`workspaces/${workspace.id}`);
+    const effectiveOwnerId = existing?.ownerId || workspace.ownerId || userId;
+
+    let callerRole: WorkspaceCollabRole | null = effectiveOwnerId === userId ? 'owner' : null;
+    if (!callerRole && existing) {
+      const member = getLocalDoc<WorkspaceMemberRecord>(
+        `workspaces/${workspace.id}/members/${userId}`
+      );
+      if (member) callerRole = member.role || 'read';
+    }
 
     const visibility: WorkspaceVisibility =
       workspace.visibility || (workspace.isPublic ? 'public' : 'private');
-    const isPublic = visibility === 'public';
     const license = (workspace.license || 'MIT').slice(0, 64);
+    const readme = (workspace.readme || '').slice(0, 32000);
 
-    const wsRef = doc(db, 'workspaces', workspace.id);
-    const wsSnap = await getDoc(wsRef);
-    const effectiveOwnerId = (wsSnap.exists() ? wsSnap.data()?.ownerId : undefined) || workspace.ownerId || userId;
-
-    let callerRole: WorkspaceCollabRole | null = effectiveOwnerId === userId ? 'owner' : null;
-    if (!callerRole && wsSnap.exists()) {
-      try {
-        const memSnap = await getDoc(doc(db, 'workspaces', workspace.id, 'members', userId));
-        if (memSnap.exists()) {
-          callerRole = (memSnap.data()?.role as WorkspaceCollabRole) || 'read';
-        }
-      } catch {
-        callerRole = null;
-      }
-    }
-
-    if (!wsSnap.exists()) {
-      await setDoc(wsRef, {
-        ...rootMeta,
+    if (!existing) {
+      setLocalDoc(`workspaces/${workspace.id}`, {
+        ...workspace,
         visibility: 'private',
         isPublic: false,
         license,
         ownerId: effectiveOwnerId,
-        readme: (rootMeta.readme || '').slice(0, 32000),
+        readme,
         updatedAt: now
       });
-
-      callerRole = 'owner';
     } else if (callerRole === 'owner' || callerRole === 'maintainer') {
-      await setDoc(wsRef, {
-        ...rootMeta,
+      setLocalDoc(`workspaces/${workspace.id}`, {
+        ...workspace,
         visibility,
-        isPublic,
+        isPublic: visibility === 'public',
         license,
         ownerId: effectiveOwnerId,
-        readme: (rootMeta.readme || '').slice(0, 32000),
+        readme,
         updatedAt: now
       });
     } else if (callerRole === 'write') {
-      const writePatch: Record<string, any> = { updatedAt: now };
-      if (rootMeta.currentHeadCommit !== undefined) writePatch.currentHeadCommit = rootMeta.currentHeadCommit;
-      if (rootMeta.currentBranch !== undefined) writePatch.currentBranch = rootMeta.currentBranch;
-      if (rootMeta.defaultBranch !== undefined) writePatch.defaultBranch = rootMeta.defaultBranch;
-      if (rootMeta.workflowIds !== undefined) writePatch.workflowIds = rootMeta.workflowIds;
-      if (rootMeta.agentIds !== undefined) writePatch.agentIds = rootMeta.agentIds;
-      if (rootMeta.snippetIds !== undefined) writePatch.snippetIds = rootMeta.snippetIds;
-      if (rootMeta.readme !== undefined) writePatch.readme = (rootMeta.readme || '').slice(0, 32000);
-      await updateDoc(wsRef, writePatch);
-    } else if (!callerRole) {
-      return;
+      const patch: Record<string, any> = { updatedAt: now };
+      if (workspace.currentHeadCommit !== undefined) patch.currentHeadCommit = workspace.currentHeadCommit;
+      if (workspace.currentBranch !== undefined) patch.currentBranch = workspace.currentBranch;
+      if (workspace.defaultBranch !== undefined) patch.defaultBranch = workspace.defaultBranch;
+      if (workspace.workflowIds !== undefined) patch.workflowIds = workspace.workflowIds;
+      if (workspace.agentIds !== undefined) patch.agentIds = workspace.agentIds;
+      if (workspace.snippetIds !== undefined) patch.snippetIds = workspace.snippetIds;
+      if (workspace.readme !== undefined) patch.readme = readme;
+      patchLocalDoc(`workspaces/${workspace.id}`, patch);
     }
-
-    const canWriteRepo = callerRole === 'owner' || callerRole === 'maintainer' || callerRole === 'write';
-    const canMaintainRepo = callerRole === 'owner' || callerRole === 'maintainer';
-
-    // 2. Collect deduplicated file blobs from active files & commits (write/maintainer/owner only)
-    const blobWrites: Promise<void>[] = [];
-    const commitWrites: Promise<void>[] = [];
-    const branchWrites: Promise<void>[] = [];
-
-    if (canWriteRepo) {
-      const blobMap = new Map<string, { sha: string; content: string; sizeBytes: number; updatedAt: string }>();
-
-      for (const file of Object.values(files)) {
-        if (file && file.sha && typeof file.content === 'string') {
-          blobMap.set(file.sha, {
-            sha: file.sha,
-            content: file.content,
-            sizeBytes: file.sizeBytes || file.content.length,
-            updatedAt: file.updatedAt || now
-          });
-        }
-      }
-
-      for (const commit of commits.slice(0, 30)) {
-        if (commit.tree) {
-          for (const file of Object.values(commit.tree)) {
-            if (file && file.sha && typeof file.content === 'string' && !blobMap.has(file.sha)) {
-              blobMap.set(file.sha, {
-                sha: file.sha,
-                content: file.content,
-                sizeBytes: file.sizeBytes || file.content.length,
-                updatedAt: file.updatedAt || commit.timestamp || now
-              });
-            }
-          }
-        }
-      }
-
-      for (const blob of blobMap.values()) {
-        if (blob.sizeBytes <= 850000) {
-          blobWrites.push(
-            setDoc(doc(db, 'workspaces', workspace.id, 'blobs', blob.sha), {
-              ...blob,
-              ownerId: effectiveOwnerId
-            })
-          );
-        }
-      }
-
-      // 3. Persist commit records with fileIndex metadata (omitting raw file content)
-      for (const commit of commits.slice(0, 50)) {
-        const fileIndex: Record<string, any> = {};
-        if (commit.tree) {
-          for (const [fPath, file] of Object.entries(commit.tree)) {
-            fileIndex[fPath] = {
-              path: file.path,
-              name: file.name,
-              type: file.type,
-              ...(file.platform ? { platform: file.platform } : {}),
-              sha: file.sha,
-              sizeBytes: file.sizeBytes,
-              updatedAt: file.updatedAt
-            };
-          }
-        } else if (commit.fileIndex) {
-          Object.assign(fileIndex, commit.fileIndex);
-        }
-
-        commitWrites.push(
-          setDoc(doc(db, 'workspaces', workspace.id, 'commits', commit.id), {
-            id: commit.id,
-            parentCommitId: commit.parentCommitId ?? null,
-            branch: commit.branch,
-            author: commit.author,
-            message: commit.message,
-            timestamp: commit.timestamp,
-            stats: commit.stats,
-            fileIndex,
-            ownerId: commit.author?.id || effectiveOwnerId
-          })
-        );
-      }
-
-      // 4. Persist branches (encode slashes in branch names for safe Firestore document IDs)
-      for (const branch of branches) {
-        const safeBranchId = encodeURIComponent(branch.name).replace(/%/g, '_');
-        branchWrites.push(
-          setDoc(doc(db, 'workspaces', workspace.id, 'branches', safeBranchId), {
-            ...branch,
-            ownerId: effectiveOwnerId
-          })
-        );
-      }
-    }
-
-    // 5. Persist pull requests (any member can create open PRs; maintainers/owners can update/merge/close)
-    let existingPrIds: Set<string> | null = null;
-    if (!canMaintainRepo && pullRequests.length > 0) {
-      try {
-        const existingPrSnap = await getDocs(collection(db, 'workspaces', workspace.id, 'pull_requests'));
-        existingPrIds = new Set(existingPrSnap.docs.map((d) => d.id));
-      } catch {
-        existingPrIds = null;
-      }
-    }
-
-    const prWrites = pullRequests
-      .filter((pr) => {
-        if (canMaintainRepo) return true;
-        if (pr.status !== 'open') return false;
-        return existingPrIds ? !existingPrIds.has(pr.id) : pr.author?.id === userId;
-      })
-      .map((pr) =>
-        setDoc(doc(db, 'workspaces', workspace.id, 'pull_requests', pr.id), {
-          ...pr,
-          ownerId: pr.author?.id || effectiveOwnerId
-        })
-      );
-
-    await Promise.all([...blobWrites, ...commitWrites, ...branchWrites, ...prWrites]);
+    // No role: leave the stored record untouched (matches original no-write path).
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    console.warn('persistWorkspace warning:', err);
   }
 }
 
-/**
- * Hydrate full commit trees, branches, pull requests, and active file tree
- * from Firestore subcollections (falling back gracefully for legacy single-doc workspaces)
- */
 export async function fetchRepositorySubcollections(
   workspace: ProjectWorkspace
 ): Promise<ProjectWorkspace> {
-  try {
-    const [blobsSnap, commitsSnap, branchesSnap, prsSnap] = await Promise.all([
-      getDocs(collection(db, 'workspaces', workspace.id, 'blobs')),
-      getDocs(query(collection(db, 'workspaces', workspace.id, 'commits'), orderBy('timestamp', 'desc'), limit(50))),
-      getDocs(collection(db, 'workspaces', workspace.id, 'branches')),
-      getDocs(collection(db, 'workspaces', workspace.id, 'pull_requests'))
-    ]);
-
-    // If subcollections are empty and workspace already carries legacy inline data, return as-is
-    if (commitsSnap.empty && branchesSnap.empty && prsSnap.empty) {
-      return workspace;
-    }
-
-    const blobsBySha = new Map<string, { content: string; sizeBytes: number; updatedAt: string }>();
-    blobsSnap.forEach((bDoc) => {
-      const data = bDoc.data() as any;
-      blobsBySha.set(data.sha || bDoc.id, {
-        content: data.content || '',
-        sizeBytes: data.sizeBytes || 0,
-        updatedAt: data.updatedAt || workspace.updatedAt
-      });
-    });
-
-    const hydratedCommits = commitsSnap.docs.map((cDoc) => {
-      const raw = cDoc.data() as any;
-      const tree: Record<string, any> = {};
-      const sourceIndex = raw.fileIndex || raw.tree || {};
-
-      for (const [fPath, meta] of Object.entries<any>(sourceIndex)) {
-        const blob = blobsBySha.get(meta.sha);
-        tree[fPath] = {
-          path: meta.path || fPath,
-          name: meta.name || fPath.split('/').pop() || fPath,
-          type: meta.type || 'doc',
-          ...(meta.platform ? { platform: meta.platform } : {}),
-          content: typeof meta.content === 'string' ? meta.content : (blob?.content ?? ''),
-          sha: meta.sha,
-          sizeBytes: meta.sizeBytes ?? blob?.sizeBytes ?? 0,
-          updatedAt: meta.updatedAt || blob?.updatedAt || raw.timestamp
-        };
-      }
-
-      return {
-        id: raw.id || cDoc.id,
-        parentCommitId: raw.parentCommitId ?? null,
-        branch: raw.branch || 'main',
-        author: raw.author,
-        message: raw.message,
-        timestamp: raw.timestamp,
-        stats: raw.stats,
-        fileIndex: raw.fileIndex,
-        tree
-      };
-    });
-
-    const hydratedBranches = branchesSnap.docs.map((bDoc) => bDoc.data() as any);
-    const hydratedPrs = prsSnap.docs
-      .map((pDoc) => pDoc.data() as any)
-      .sort((a, b) => (b.number || 0) - (a.number || 0));
-
-    // Resolve active branch HEAD tree
-    const activeBranchName = workspace.currentBranch || workspace.defaultBranch || 'main';
-    const activeBranch = hydratedBranches.find((b) => b.name === activeBranchName) || hydratedBranches[0];
-    const headCommit =
-      hydratedCommits.find((c) => c.id === activeBranch?.headCommitId) ||
-      hydratedCommits.find((c) => c.id === workspace.currentHeadCommit) ||
-      hydratedCommits[0];
-
-    return {
-      ...workspace,
-      branches: hydratedBranches.length > 0 ? hydratedBranches : workspace.branches,
-      commits: hydratedCommits.length > 0 ? hydratedCommits : workspace.commits,
-      pullRequests: hydratedPrs.length > 0 ? hydratedPrs : workspace.pullRequests,
-      files: headCommit?.tree || workspace.files || {}
-    };
-  } catch (err) {
-    console.warn(`Non-blocking subcollection hydration notice for ${workspace.id}:`, err);
-    return workspace;
-  }
+  const stored = getLocalDoc<ProjectWorkspace>(`workspaces/${workspace.id}`);
+  if (!stored) return cloneValue(workspace);
+  // Prefer whichever copy is newer; the full object is stored whole, so
+  // there is no subcollection hydration to do.
+  return stored.updatedAt && workspace.updatedAt && workspace.updatedAt > stored.updatedAt
+    ? cloneValue(workspace)
+    : stored;
 }
 
-/**
- * Save or update code resource in Firestore
- */
+// --- Code resources -----------------------------------------------------
+
 export async function persistCodeResource(resource: CodeResource, userId: string) {
-  const path = `code_resources/${resource.id}`;
   try {
-    await setDoc(doc(db, 'code_resources', resource.id), {
+    setLocalDoc(`code_resources/${resource.id}`, {
       ...resource,
       ownerId: userId,
       updatedAt: new Date().toISOString()
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    console.warn('persistCodeResource warning:', err);
   }
 }
 
-/**
- * Delete code resource in Firestore
- */
 export async function removeCodeResource(resourceId: string) {
-  const path = `code_resources/${resourceId}`;
   try {
-    await deleteDoc(doc(db, 'code_resources', resourceId));
+    deleteLocalDoc(`code_resources/${resourceId}`);
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
+    console.warn('removeCodeResource warning:', err);
   }
 }
 
-/**
- * Save or update workflow in Firestore
- */
+// --- Workflows ----------------------------------------------------------
+
 export async function persistWorkflow(workflow: N8nWorkflow, userId: string) {
-  const path = `workflows/${workflow.id}`;
   const now = new Date().toISOString();
   try {
-    const wfRef = doc(db, 'workflows', workflow.id);
-    const existingSnap = await getDoc(wfRef);
-    const existingData = existingSnap.exists() ? (existingSnap.data() as Record<string, any>) : null;
+    const existing = getLocalDoc<N8nWorkflow>(`workflows/${workflow.id}`);
 
-    // Preserve ownerId and obey firestore.rules client visibility guard:
-    // clients can create as private or downgrade to private, while upgrading to public/unlisted goes via /api/workflows/share
-    const safeOwnerId = existingData?.ownerId || workflow.ownerId || userId;
+    const safeOwnerId = existing?.ownerId || workflow.ownerId || userId;
     const requestedVis = workflow.visibility;
-    const safeVisibility: WorkspaceVisibility = existingData
+    const safeVisibility: WorkspaceVisibility = existing
       ? requestedVis === 'private'
         ? 'private'
-        : ((existingData.visibility as WorkspaceVisibility) || (existingData.isPublic ? 'public' : 'private'))
+        : existing.visibility || (existing.isPublic ? 'public' : 'private')
       : 'private';
 
     const payload = stripUndefinedDeep({
@@ -411,92 +284,71 @@ export async function persistWorkflow(workflow: N8nWorkflow, userId: string) {
       updatedAt: now
     });
 
-    await setDoc(wfRef, payload);
+    setLocalDoc(`workflows/${workflow.id}`, payload);
 
     if (workflow.workspaceId && workflow.workspaceId !== 'default') {
-      try {
-        await setDoc(
-          doc(db, 'workspaces', workflow.workspaceId, 'workflows', workflow.id),
-          payload
-        );
-      } catch (wsErr) {
-        console.warn('Non-blocking workspace workflow mirror notice:', wsErr);
-      }
+      setLocalDoc(`workspaces/${workflow.workspaceId}/workflows/${workflow.id}`, payload);
     }
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    console.warn('persistWorkflow warning:', err);
   }
 }
 
-/**
- * Save or update vault secret in user's isolated subcollection
- */
-export async function persistVaultSecret(secret: VaultSecret, userId: string) {
-  const path = `users/${userId}/vault_secrets/${secret.id}`;
+export async function removeWorkflow(workflowId: string, userId: string) {
+  void userId;
   try {
-    // Only store ciphertext metadata, never unencrypted plaintext
+    deleteLocalDoc(`workflows/${workflowId}`);
+  } catch (err) {
+    console.warn('removeWorkflow warning:', err);
+  }
+}
+
+// --- Vault --------------------------------------------------------------
+
+export async function persistVaultSecret(secret: VaultSecret, userId: string) {
+  try {
     const { decryptedValue, ...persistedData } = secret;
-    await setDoc(doc(db, 'users', userId, 'vault_secrets', secret.id), {
+    void decryptedValue;
+    setLocalDoc(`users/${userId}/vault_secrets/${secret.id}`, {
       ...persistedData,
       ownerId: userId
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    console.warn('persistVaultSecret warning:', err);
   }
 }
 
-/**
- * Delete vault secret in Firestore
- */
 export async function removeVaultSecret(secretId: string, userId: string) {
-  const path = `users/${userId}/vault_secrets/${secretId}`;
   try {
-    await deleteDoc(doc(db, 'users', userId, 'vault_secrets', secretId));
+    deleteLocalDoc(`users/${userId}/vault_secrets/${secretId}`);
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
+    console.warn('removeVaultSecret warning:', err);
   }
 }
 
-/**
- * Save or update vault validation metadata (canary & PBKDF2 parameters)
- */
 export async function persistVaultMetadata(metadata: VaultMetadata, userId: string) {
-  const path = `users/${userId}/vault_metadata/canary`;
   try {
-    await setDoc(doc(db, 'users', userId, 'vault_metadata', 'canary'), {
+    setLocalDoc(`users/${userId}/vault_metadata/canary`, {
       ...metadata,
       ownerId: userId,
       updatedAt: new Date().toISOString()
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    console.warn('persistVaultMetadata warning:', err);
   }
 }
 
-/**
- * Fetch vault validation metadata (canary & PBKDF2 parameters)
- */
 export async function fetchVaultMetadata(userId: string): Promise<VaultMetadata | null> {
-  const path = `users/${userId}/vault_metadata/canary`;
   try {
-    const docSnap = await getDoc(doc(db, 'users', userId, 'vault_metadata', 'canary'));
-    if (docSnap.exists()) {
-      return docSnap.data() as VaultMetadata;
-    }
-    return null;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, path);
+    return getLocalDoc<VaultMetadata>(`users/${userId}/vault_metadata/canary`) ?? null;
+  } catch {
     return null;
   }
 }
 
-/**
- * Record a security audit event in Firestore (strictly sanitized - no secrets or passphrases)
- */
 export async function persistVaultAuditLog(log: VaultAuditLog, userId: string) {
-  const path = `users/${userId}/vault_audit_logs/${log.id}`;
   try {
-    await setDoc(doc(db, 'users', userId, 'vault_audit_logs', log.id), {
+    setLocalDoc(`users/${userId}/vault_audit_logs/${log.id}`, {
       ...log,
       ownerId: userId
     });
@@ -505,71 +357,53 @@ export async function persistVaultAuditLog(log: VaultAuditLog, userId: string) {
   }
 }
 
-/**
- * Save or update connected automation platform configuration (n8n, Make, Zapier)
- */
+// --- Connected platforms & workflow docs --------------------------------
+
 export async function persistConnectedPlatform(platform: ConnectedPlatform, userId: string) {
-  const path = `users/${userId}/connected_platforms/${platform.id}`;
   try {
-    await setDoc(doc(db, 'users', userId, 'connected_platforms', platform.id), {
+    setLocalDoc(`users/${userId}/connected_platforms/${platform.id}`, {
       ...platform,
       ownerId: userId,
       updatedAt: new Date().toISOString()
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    console.warn('persistConnectedPlatform warning:', err);
   }
 }
 
-/**
- * Remove connected platform from Firestore
- */
 export async function removeConnectedPlatform(platformId: string, userId: string) {
-  const path = `users/${userId}/connected_platforms/${platformId}`;
   try {
-    await deleteDoc(doc(db, 'users', userId, 'connected_platforms', platformId));
+    deleteLocalDoc(`users/${userId}/connected_platforms/${platformId}`);
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
+    console.warn('removeConnectedPlatform warning:', err);
   }
 }
 
-/**
- * Save or update generated workflow documentation
- */
 export async function persistWorkflowDoc(docItem: WorkflowDocumentation, userId: string) {
-  const path = `users/${userId}/workflow_docs/${docItem.id}`;
   try {
-    await setDoc(doc(db, 'users', userId, 'workflow_docs', docItem.id), {
+    setLocalDoc(`users/${userId}/workflow_docs/${docItem.id}`, {
       ...docItem,
       ownerId: userId,
       updatedAt: new Date().toISOString()
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    console.warn('persistWorkflowDoc warning:', err);
   }
 }
 
-/**
- * Remove workflow documentation
- */
 export async function removeWorkflowDoc(docId: string, userId: string) {
-  const path = `users/${userId}/workflow_docs/${docId}`;
   try {
-    await deleteDoc(doc(db, 'users', userId, 'workflow_docs', docId));
+    deleteLocalDoc(`users/${userId}/workflow_docs/${docId}`);
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
+    console.warn('removeWorkflowDoc warning:', err);
   }
 }
 
-/**
- * Persist Autonomous AI Agent configuration to user-isolated Firestore subcollection
- * Sanitizes agent instructions to ensure no raw passwords or access keys are persisted
- */
+// --- AI agents & conversations ------------------------------------------
+
 export async function persistAiAgent(agent: AIAgent, userId: string) {
-  const path = `users/${userId}/ai_agents/${agent.id}`;
   const now = new Date().toISOString();
   try {
-    // Sanitization: Ensure instructions and prompts don't leak secrets
     const sanitizedPrompt = (agent.systemPrompt || '')
       .replace(/bearer\s+[a-zA-Z0-9_\-\.]+/gi, '[PROTECTED_TOKEN]')
       .replace(/sk-[a-zA-Z0-9]+/g, '[PROTECTED_API_KEY]');
@@ -588,82 +422,47 @@ export async function persistAiAgent(agent: AIAgent, userId: string) {
       updatedAt: now
     });
 
-    await setDoc(doc(db, 'users', userId, 'ai_agents', agent.id), payload);
+    setLocalDoc(`users/${userId}/ai_agents/${agent.id}`, payload);
 
     if (agent.workspaceId && agent.workspaceId !== 'default') {
-      try {
-        await setDoc(
-          doc(db, 'workspaces', agent.workspaceId, 'agents', agent.id),
-          payload
-        );
-      } catch (wsErr) {
-        console.warn('Non-blocking workspace agent mirror notice:', wsErr);
-      }
+      setLocalDoc(`workspaces/${agent.workspaceId}/agents/${agent.id}`, payload);
     }
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    console.warn('persistAiAgent warning:', err);
   }
 }
 
-/**
- * Remove AI agent from Firestore
- */
 export async function removeAiAgent(agentId: string, userId: string) {
-  const path = `users/${userId}/ai_agents/${agentId}`;
   try {
-    await deleteDoc(doc(db, 'users', userId, 'ai_agents', agentId));
+    deleteLocalDoc(`users/${userId}/ai_agents/${agentId}`);
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
+    console.warn('removeAiAgent warning:', err);
   }
 }
 
-/**
- * Remove workflow from Firestore
- */
-export async function removeWorkflow(workflowId: string, userId: string) {
-  const path = `workflows/${workflowId}`;
-  try {
-    await deleteDoc(doc(db, 'workflows', workflowId));
-  } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
-  }
-}
-
-/**
- * Persist DevMatrix AI multi-turn conversation
- */
 export async function persistAiConversation(conv: AiConversation, userId: string) {
-  const path = `users/${userId}/ai_conversations/${conv.id}`;
   try {
-    await setDoc(doc(db, 'users', userId, 'ai_conversations', conv.id), {
+    setLocalDoc(`users/${userId}/ai_conversations/${conv.id}`, {
       ...conv,
       ownerId: userId,
       updatedAt: new Date().toISOString()
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    console.warn('persistAiConversation warning:', err);
   }
 }
 
-/**
- * Remove AI conversation
- */
 export async function removeAiConversation(conversationId: string, userId: string) {
-  const path = `users/${userId}/ai_conversations/${conversationId}`;
   try {
-    await deleteDoc(doc(db, 'users', userId, 'ai_conversations', conversationId));
+    deleteLocalDoc(`users/${userId}/ai_conversations/${conversationId}`);
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
+    console.warn('removeAiConversation warning:', err);
   }
 }
 
-/**
- * Persist workflow execution run
- */
 export async function persistExecutionRun(run: ExecutionRun, userId: string) {
-  const path = `users/${userId}/execution_runs/${run.id}`;
   try {
-    await setDoc(doc(db, 'users', userId, 'execution_runs', run.id), {
+    setLocalDoc(`users/${userId}/execution_runs/${run.id}`, {
       ...run,
       ownerId: userId
     });
@@ -672,14 +471,11 @@ export async function persistExecutionRun(run: ExecutionRun, userId: string) {
   }
 }
 
-/**
- * Persist a Knowledge Base document & bounded passages to user library
- * and optionally mirror to repository-linked workspace knowledge_docs subcollection
- */
+// --- Knowledge docs -----------------------------------------------------
+
 export async function persistKnowledgeDoc(kbDoc: KnowledgeDocument, userId: string) {
   const now = new Date().toISOString();
   const safeId = kbDoc.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
-  const path = `users/${userId}/knowledge_docs/${safeId}`;
 
   const boundedPayload: Record<string, any> = {
     ...kbDoc,
@@ -708,79 +504,48 @@ export async function persistKnowledgeDoc(kbDoc: KnowledgeDocument, userId: stri
   }
 
   try {
-    await setDoc(doc(db, 'users', userId, 'knowledge_docs', safeId), boundedPayload);
+    setLocalDoc(`users/${userId}/knowledge_docs/${safeId}`, boundedPayload);
 
     if (boundedPayload.scope === 'repository' && boundedPayload.workspaceId) {
-      try {
-        await setDoc(
-          doc(db, 'workspaces', boundedPayload.workspaceId, 'knowledge_docs', safeId),
-          boundedPayload
-        );
-      } catch (wsErr) {
-        console.warn('Workspace knowledge mirror skipped (non-owner or offline):', wsErr);
-      }
+      setLocalDoc(
+        `workspaces/${boundedPayload.workspaceId}/knowledge_docs/${safeId}`,
+        boundedPayload
+      );
     }
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    console.warn('persistKnowledgeDoc warning:', err);
   }
 }
 
-/**
- * Delete a Knowledge Base document from user library (and workspace mirror if linked)
- */
 export async function removeKnowledgeDoc(docId: string, userId: string, workspaceId?: string) {
   const safeId = docId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
-  const path = `users/${userId}/knowledge_docs/${safeId}`;
   try {
-    await deleteDoc(doc(db, 'users', userId, 'knowledge_docs', safeId));
+    deleteLocalDoc(`users/${userId}/knowledge_docs/${safeId}`);
     if (workspaceId) {
-      try {
-        await deleteDoc(doc(db, 'workspaces', workspaceId, 'knowledge_docs', safeId));
-      } catch (wsErr) {
-        console.warn('Workspace knowledge mirror cleanup notice:', wsErr);
-      }
+      deleteLocalDoc(`workspaces/${workspaceId}/knowledge_docs/${safeId}`);
     }
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
+    console.warn('removeKnowledgeDoc warning:', err);
   }
 }
 
-/**
- * Fetch repository-linked shared knowledge documents from a workspace subcollection
- */
 export async function fetchWorkspaceKnowledgeDocs(workspaceId: string): Promise<KnowledgeDocument[]> {
-  const path = `workspaces/${workspaceId}/knowledge_docs`;
   try {
-    const colRef = collection(db, 'workspaces', workspaceId, 'knowledge_docs');
-    const uid = auth.currentUser?.uid;
-    const queries = [getDocs(query(colRef, where('isPublic', '==', true)))];
-    if (uid) {
-      queries.push(getDocs(query(colRef, where('ownerId', '==', uid))));
-    }
-    const snaps = await Promise.all(queries);
-    const byId = new Map<string, KnowledgeDocument>();
-    snaps.forEach((snap) => {
-      snap.docs.forEach((d) => {
-        const data = d.data() as KnowledgeDocument;
-        byId.set(data.id || d.id, data);
-      });
-    });
-    return Array.from(byId.values());
+    // Local store: the workspace mirror only holds docs persisted locally,
+    // so return them all (no auth uid to filter owner/public against).
+    return listCollection<KnowledgeDocument>(`workspaces/${workspaceId}/knowledge_docs`);
   } catch (err) {
-    console.warn(`Non-blocking workspace knowledge read warning for ${path}:`, err);
+    console.warn(`Non-blocking workspace knowledge read warning for workspaces/${workspaceId}/knowledge_docs:`, err);
     return [];
   }
 }
 
-/**
- * Workspace Collaboration: Members & Invites
- */
+// --- Members & invites ----------------------------------------------------
 
 export async function addMember(
   workspaceId: string,
   member: Omit<WorkspaceMemberRecord, 'addedAt' | 'role'> & { role: WorkspaceInviteRole; addedAt?: string }
 ): Promise<WorkspaceMemberRecord> {
-  const path = `workspaces/${workspaceId}/members/${member.uid}`;
   const record: WorkspaceMemberRecord = {
     uid: member.uid.trim(),
     role: member.role,
@@ -790,12 +555,8 @@ export async function addMember(
     email: (member.email || '').trim().toLowerCase().slice(0, 255),
     ...(member.inviteId ? { inviteId: member.inviteId } : {})
   };
-  try {
-    await setDoc(doc(db, 'workspaces', workspaceId, 'members', record.uid), record);
-    return record;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
-  }
+  setLocalDoc(`workspaces/${workspaceId}/members/${record.uid}`, record);
+  return cloneValue(record);
 }
 
 export async function updateMemberRole(
@@ -803,69 +564,34 @@ export async function updateMemberRole(
   uid: string,
   role: WorkspaceInviteRole
 ): Promise<void> {
-  const path = `workspaces/${workspaceId}/members/${uid}`;
-  try {
-    await updateDoc(doc(db, 'workspaces', workspaceId, 'members', uid), { role });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
-  }
+  patchLocalDoc(`workspaces/${workspaceId}/members/${uid}`, { role });
 }
 
 export async function removeMember(workspaceId: string, uid: string): Promise<void> {
-  const path = `workspaces/${workspaceId}/members/${uid}`;
-  try {
-    await deleteDoc(doc(db, 'workspaces', workspaceId, 'members', uid));
-  } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
-  }
+  deleteLocalDoc(`workspaces/${workspaceId}/members/${uid}`);
 }
 
 export async function leaveWorkspace(workspaceId: string, uid: string): Promise<void> {
-  const path = `workspaces/${workspaceId}/members/${uid}`;
-  try {
-    await deleteDoc(doc(db, 'workspaces', workspaceId, 'members', uid));
-  } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
-  }
+  deleteLocalDoc(`workspaces/${workspaceId}/members/${uid}`);
 }
 
 export async function listMembers(
   workspaceId: string,
   fallbackOwner?: { ownerId?: string; ownerName?: string; createdAt?: string }
 ): Promise<WorkspaceMemberRecord[]> {
-  const path = `workspaces/${workspaceId}/members`;
-  try {
-    const snap = await getDocs(collection(db, 'workspaces', workspaceId, 'members'));
-    const members = snap.docs.map((d) => d.data() as WorkspaceMemberRecord);
+  const members = listCollection<WorkspaceMemberRecord>(`workspaces/${workspaceId}/members`);
 
-    // Treat workspace owner as an implicit owner member if no member doc exists yet
-    if (fallbackOwner?.ownerId && !members.some((m) => m.uid === fallbackOwner.ownerId)) {
-      members.unshift({
-        uid: fallbackOwner.ownerId,
-        role: 'owner',
-        addedBy: fallbackOwner.ownerId,
-        addedAt: fallbackOwner.createdAt || new Date().toISOString(),
-        displayName: fallbackOwner.ownerName || 'Repository Owner',
-        email: ''
-      });
-    }
-    return members;
-  } catch (err) {
-    console.warn(`Non-blocking member list read warning for ${path}:`, err);
-    if (fallbackOwner?.ownerId) {
-      return [
-        {
-          uid: fallbackOwner.ownerId,
-          role: 'owner',
-          addedBy: fallbackOwner.ownerId,
-          addedAt: fallbackOwner.createdAt || new Date().toISOString(),
-          displayName: fallbackOwner.ownerName || 'Repository Owner',
-          email: ''
-        }
-      ];
-    }
-    return [];
+  if (fallbackOwner?.ownerId && !members.some((m) => m.uid === fallbackOwner.ownerId)) {
+    members.unshift({
+      uid: fallbackOwner.ownerId,
+      role: 'owner',
+      addedBy: fallbackOwner.ownerId,
+      addedAt: fallbackOwner.createdAt || new Date().toISOString(),
+      displayName: fallbackOwner.ownerName || 'Repository Owner',
+      email: ''
+    });
   }
+  return members;
 }
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -880,10 +606,7 @@ export async function createInvite(
   }
 ): Promise<WorkspaceInvite> {
   const inviteId = `inv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const path = `workspaces/${workspaceId}/invites/${inviteId}`;
   const nowMs = Date.now();
-  const createdAt = new Date(nowMs).toISOString();
-  const expiresAt = new Date(nowMs + INVITE_TTL_MS).toISOString();
   const normalizedEmail = params.email.trim().toLowerCase().slice(0, 255);
 
   const inviteDoc: WorkspaceInvite = {
@@ -892,42 +615,27 @@ export async function createInvite(
     role: params.role,
     invitedBy: params.invitedBy,
     status: 'pending',
-    createdAt,
-    expiresAt,
+    createdAt: new Date(nowMs).toISOString(),
+    expiresAt: new Date(nowMs + INVITE_TTL_MS).toISOString(),
     workspaceId,
     ...(params.workspaceName ? { workspaceName: params.workspaceName.slice(0, 128) } : {})
   };
 
-  try {
-    await setDoc(doc(db, 'workspaces', workspaceId, 'invites', inviteId), inviteDoc);
-    return inviteDoc;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, path);
-  }
+  setLocalDoc(`workspaces/${workspaceId}/invites/${inviteId}`, inviteDoc);
+  return cloneValue(inviteDoc);
 }
 
 export async function listInvites(workspaceId: string): Promise<WorkspaceInvite[]> {
-  const path = `workspaces/${workspaceId}/invites`;
-  try {
-    const snap = await getDocs(collection(db, 'workspaces', workspaceId, 'invites'));
-    return snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<WorkspaceInvite, 'id'>) }))
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  } catch (err) {
-    console.warn(`Non-blocking invite list warning for ${path}:`, err);
-    return [];
-  }
+  return listEntries(`workspaces/${workspaceId}/invites`)
+    .map(({ path, value }) => {
+      const invite = value as WorkspaceInvite;
+      return { ...invite, id: invite.id || path.split('/').pop() || invite.id };
+    })
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
 export async function revokeInvite(workspaceId: string, inviteId: string): Promise<void> {
-  const path = `workspaces/${workspaceId}/invites/${inviteId}`;
-  try {
-    await updateDoc(doc(db, 'workspaces', workspaceId, 'invites', inviteId), {
-      status: 'revoked'
-    });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
-  }
+  patchLocalDoc(`workspaces/${workspaceId}/invites/${inviteId}`, { status: 'revoked' });
 }
 
 export async function acceptInvite(
@@ -935,53 +643,42 @@ export async function acceptInvite(
   inviteId: string,
   user: { uid: string; displayName: string; email: string }
 ): Promise<WorkspaceMemberRecord> {
-  const idToken = await auth.currentUser?.getIdToken();
-  if (!idToken) {
-    throw new Error('Authentication required to accept workspace invitation.');
+  const invite = getLocalDoc<WorkspaceInvite>(`workspaces/${workspaceId}/invites/${inviteId}`);
+  if (!invite) {
+    throw new Error('Invitation not found.');
+  }
+  if (invite.status !== 'pending') {
+    throw new Error('This invitation is no longer pending.');
+  }
+  if (invite.expiresAt && new Date(invite.expiresAt).getTime() <= Date.now()) {
+    throw new Error('This invitation has expired.');
   }
 
-  const res = await fetch('/api/invites/accept', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`
-    },
-    body: JSON.stringify({
-      workspaceId,
-      inviteId,
-      displayName: user.displayName
-    })
+  const member = await addMember(workspaceId, {
+    uid: user.uid,
+    role: invite.role,
+    addedBy: invite.invitedBy,
+    displayName: user.displayName,
+    email: user.email,
+    inviteId: invite.id
   });
-
-  const data = await res.json();
-  if (!res.ok || !data?.ok || !data?.member) {
-    throw new Error(data?.error || `Failed to accept invitation (HTTP ${res.status}).`);
-  }
-
-  return data.member as WorkspaceMemberRecord;
+  patchLocalDoc(`workspaces/${workspaceId}/invites/${inviteId}`, { status: 'accepted' });
+  return member;
 }
 
 export async function fetchMemberWorkspaces(uid: string): Promise<ProjectWorkspace[]> {
   try {
-    const memSnap = await getDocs(query(collectionGroup(db, 'members'), where('uid', '==', uid)));
-    const workspaceIds = Array.from(
-      new Set(
-        memSnap.docs
-          .map((d) => d.ref.parent.parent?.id)
-          .filter((id): id is string => Boolean(id))
-      )
-    );
+    const workspaceIds = new Set<string>();
+    for (const { path, value } of scanEntries()) {
+      const match = /^workspaces\/([^/]+)\/members\/([^/]+)$/.exec(path);
+      if (!match) continue;
+      if (match[2] === uid || value?.uid === uid) workspaceIds.add(match[1]);
+    }
 
     const fetched = await Promise.all(
-      workspaceIds.map(async (wsId) => {
-        try {
-          const wsDoc = await getDoc(doc(db, 'workspaces', wsId));
-          if (!wsDoc.exists()) return null;
-          const wsData = wsDoc.data() as ProjectWorkspace;
-          return await fetchRepositorySubcollections(wsData);
-        } catch {
-          return null;
-        }
+      Array.from(workspaceIds).map(async (wsId) => {
+        const ws = getLocalDoc<ProjectWorkspace>(`workspaces/${wsId}`);
+        return ws ? fetchRepositorySubcollections(ws) : null;
       })
     );
 
@@ -994,28 +691,22 @@ export async function fetchMemberWorkspaces(uid: string): Promise<ProjectWorkspa
 
 export async function listPendingInvitesForEmail(email: string): Promise<WorkspaceInvite[]> {
   if (!email) return [];
-  try {
-    const idToken = await auth.currentUser?.getIdToken();
-    if (!idToken) return [];
-
-    const res = await fetch('/api/invites/pending', {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${idToken}`
-      }
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data?.invites) ? (data.invites as WorkspaceInvite[]) : [];
-  } catch (err) {
-    console.warn('Non-blocking pending invites query warning:', err);
-    return [];
-  }
+  const normalized = email.trim().toLowerCase();
+  const now = Date.now();
+  return scanEntries()
+    .filter(({ path }) => /^workspaces\/[^/]+\/invites\/[^/]+$/.test(path))
+    .map(({ value }) => value as WorkspaceInvite)
+    .filter(
+      (invite) =>
+        invite &&
+        invite.status === 'pending' &&
+        (invite.email || '').trim().toLowerCase() === normalized &&
+        (!invite.expiresAt || new Date(invite.expiresAt).getTime() > now)
+    )
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
-/**
- * Multi-Platform Hub: Sharing, Public Access, Real-Time Presence & Project Activity Feed
- */
+// --- Sharing & public reads ----------------------------------------------
 
 export async function shareWorkflowWithScan(
   workflow: N8nWorkflow,
@@ -1028,33 +719,54 @@ export async function shareWorkflowWithScan(
   error?: string;
 }> {
   try {
-    const idToken = await auth.currentUser?.getIdToken();
-    if (!idToken) {
-      return { ok: false, error: 'Please sign in to create a public or unlisted link.' };
-    }
-
-    const res = await fetch('/api/workflows/share', {
+    const res = await fetch('/api/templates/sanitize', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workflow, visibility, autoRedact })
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
+    const findings = Array.isArray(data?.findings) ? data.findings : [];
+
     if (!res.ok || !data?.ok) {
       return {
         ok: false,
-        findings: Array.isArray(data?.findings) ? data.findings : [],
+        findings,
         error: data?.error || `Could not update sharing settings (HTTP ${res.status}).`
       };
     }
 
+    if (findings.length > 0 && !autoRedact) {
+      return {
+        ok: false,
+        findings,
+        error: 'Workflow contains potential secrets. Review the findings or enable auto-redact before sharing.'
+      };
+    }
+
+    const baseWorkflow: N8nWorkflow =
+      autoRedact && data?.sanitizedWorkflow && typeof data.sanitizedWorkflow === 'object'
+        ? (data.sanitizedWorkflow as N8nWorkflow)
+        : workflow;
+
+    const existing = getLocalDoc<N8nWorkflow>(`workflows/${workflow.id}`);
+    const payload = stripUndefinedDeep({
+      ...baseWorkflow,
+      ownerId: existing?.ownerId || baseWorkflow.ownerId,
+      visibility,
+      isPublic: visibility === 'public',
+      updatedAt: new Date().toISOString()
+    });
+
+    setLocalDoc(`workflows/${workflow.id}`, payload);
+    if (payload.workspaceId && payload.workspaceId !== 'default') {
+      setLocalDoc(`workspaces/${payload.workspaceId}/workflows/${payload.id}`, payload);
+    }
+
     return {
       ok: true,
-      workflow: data.workflow as N8nWorkflow,
-      findings: Array.isArray(data?.findings) ? data.findings : []
+      workflow: cloneValue(payload) as N8nWorkflow,
+      findings
     };
   } catch (err: any) {
     console.error('shareWorkflowWithScan error:', err);
@@ -1067,16 +779,9 @@ export async function shareWorkflowWithScan(
 
 export async function fetchPublicWorkflow(workflowId: string): Promise<N8nWorkflow | null> {
   if (!workflowId) return null;
-  try {
-    const snap = await getDoc(doc(db, 'workflows', workflowId));
-    if (snap.exists()) {
-      const data = snap.data() as N8nWorkflow;
-      if (data.visibility === 'public' || data.visibility === 'unlisted' || data.isPublic) {
-        return data;
-      }
-    }
-  } catch {
-    // Non-blocking fallback when offline or restricted
+  const data = getLocalDoc<N8nWorkflow>(`workflows/${workflowId}`);
+  if (data && (data.visibility === 'public' || data.visibility === 'unlisted' || data.isPublic)) {
+    return data;
   }
   return null;
 }
@@ -1085,25 +790,18 @@ export async function fetchPublicWorkspace(
   workspaceId: string
 ): Promise<{ workspace: ProjectWorkspace; workflows: N8nWorkflow[] } | null> {
   if (!workspaceId) return null;
-  try {
-    const snap = await getDoc(doc(db, 'workspaces', workspaceId));
-    if (snap.exists()) {
-      const ws = snap.data() as ProjectWorkspace;
-      if (ws.visibility === 'public' || ws.visibility === 'unlisted' || ws.isPublic) {
-        const hydrated = await fetchRepositorySubcollections(ws);
-        const sanitizedMembers = Array.isArray(hydrated.members)
-          ? hydrated.members.map((m) => ({ ...m, email: '' }))
-          : [];
-        return {
-          workspace: { ...hydrated, members: sanitizedMembers },
-          workflows: []
-        };
-      }
-    }
-  } catch {
-    // Non-blocking fallback when offline or restricted
+  const ws = getLocalDoc<ProjectWorkspace>(`workspaces/${workspaceId}`);
+  if (!ws || !(ws.visibility === 'public' || ws.visibility === 'unlisted' || ws.isPublic)) {
+    return null;
   }
-  return null;
+  const hydrated = await fetchRepositorySubcollections(ws);
+  const sanitizedMembers = Array.isArray(hydrated.members)
+    ? hydrated.members.map((m) => ({ ...m, email: '' }))
+    : [];
+  return {
+    workspace: { ...hydrated, members: sanitizedMembers },
+    workflows: []
+  };
 }
 
 export async function fetchPublicExploreItems(): Promise<{
@@ -1111,28 +809,31 @@ export async function fetchPublicExploreItems(): Promise<{
   workspaces: ProjectWorkspace[];
 }> {
   try {
-    const [wfSnap, wsSnap] = await Promise.all([
-      getDocs(query(collection(db, 'workflows'), where('visibility', '==', 'public'), limit(25))),
-      getDocs(query(collection(db, 'workspaces'), where('visibility', '==', 'public'), limit(20)))
-    ]);
+    const workflows = listCollection<N8nWorkflow>('workflows')
+      .filter((w) => w.visibility === 'public')
+      .slice(0, 25);
 
-    const workflows = wfSnap.docs.map((d) => d.data() as N8nWorkflow);
-    const workspaces = wsSnap.docs.map((d) => {
-      const raw = d.data() as ProjectWorkspace;
-      return {
-        ...raw,
-        id: raw.id || d.id,
-        members: Array.isArray(raw.members)
-          ? raw.members.map((m) => ({ ...m, email: '' }))
-          : []
-      };
-    });
+    const workspaces = listEntries('workspaces')
+      .filter(({ value }) => value?.visibility === 'public')
+      .slice(0, 20)
+      .map(({ path, value }) => {
+        const raw = value as ProjectWorkspace;
+        return {
+          ...raw,
+          id: raw.id || path.split('/')[1],
+          members: Array.isArray(raw.members)
+            ? raw.members.map((m) => ({ ...m, email: '' }))
+            : []
+        };
+      });
 
     return { workflows, workspaces };
   } catch {
     return { workflows: [], workspaces: [] };
   }
 }
+
+// --- Presence & activity ---------------------------------------------------
 
 export async function upsertWorkspacePresence(
   workspaceId: string,
@@ -1149,16 +850,16 @@ export async function upsertWorkspacePresence(
       mode: presence.mode === 'editing' ? 'editing' : 'viewing',
       lastActiveAt: presence.lastActiveAt || new Date().toISOString()
     });
-    await setDoc(doc(db, 'workspaces', workspaceId, 'presence', presence.uid), payload);
+    setLocalDoc(`workspaces/${workspaceId}/presence/${presence.uid}`, payload);
   } catch {
-    // Non-blocking presence update (ignored for non-members or offline mode)
+    // Non-blocking presence update
   }
 }
 
 export async function removeWorkspacePresence(workspaceId: string, uid: string): Promise<void> {
   if (!workspaceId || !uid) return;
   try {
-    await deleteDoc(doc(db, 'workspaces', workspaceId, 'presence', uid));
+    deleteLocalDoc(`workspaces/${workspaceId}/presence/${uid}`);
   } catch {
     // Non-blocking cleanup
   }
@@ -1169,24 +870,14 @@ export function subscribeWorkspacePresence(
   onUpdate: (list: WorkspacePresence[]) => void
 ): () => void {
   if (!workspaceId) return () => {};
-  const colRef = collection(db, 'workspaces', workspaceId, 'presence');
-  return onSnapshot(
-    colRef,
-    (snap) => {
-      const fiveMinsAgo = Date.now() - 5 * 60 * 1000;
-      const items = snap.docs
-        .map((d) => d.data() as WorkspacePresence)
-        .filter((p) => {
-          const ts = new Date(p.lastActiveAt).getTime();
-          return !Number.isNaN(ts) && ts >= fiveMinsAgo;
-        });
-      onUpdate(items);
-    },
-    () => {
-      // Non-blocking listener skip when user isn't a workspace member yet
-      onUpdate([]);
-    }
-  );
+  return subscribeLocal(`workspaces/${workspaceId}/presence`, false, () => {
+    const fiveMinsAgo = Date.now() - 5 * 60 * 1000;
+    const items = listCollection<WorkspacePresence>(`workspaces/${workspaceId}/presence`).filter((p) => {
+      const ts = new Date(p.lastActiveAt).getTime();
+      return !Number.isNaN(ts) && ts >= fiveMinsAgo;
+    });
+    onUpdate(items);
+  });
 }
 
 export async function logWorkspaceActivity(
@@ -1207,11 +898,11 @@ export async function logWorkspaceActivity(
   });
 
   try {
-    await setDoc(doc(db, 'workspaces', workspaceId, 'activity', id), entry);
+    setLocalDoc(`workspaces/${workspaceId}/activity/${id}`, entry);
   } catch {
     // Non-blocking activity log
   }
-  return entry;
+  return cloneValue(entry);
 }
 
 export function subscribeWorkspaceActivity(
@@ -1219,20 +910,12 @@ export function subscribeWorkspaceActivity(
   onUpdate: (items: WorkspaceActivityItem[]) => void
 ): () => void {
   if (!workspaceId) return () => {};
-  const q = query(
-    collection(db, 'workspaces', workspaceId, 'activity'),
-    orderBy('timestamp', 'desc'),
-    limit(40)
-  );
-  return onSnapshot(
-    q,
-    (snap) => {
-      onUpdate(snap.docs.map((d) => d.data() as WorkspaceActivityItem));
-    },
-    () => {
-      onUpdate([]);
-    }
-  );
+  return subscribeLocal(`workspaces/${workspaceId}/activity`, false, () => {
+    const items = listCollection<WorkspaceActivityItem>(`workspaces/${workspaceId}/activity`)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      .slice(0, 40);
+    onUpdate(items);
+  });
 }
 
 export function subscribeWorkspaceWorkflows(
@@ -1240,16 +923,9 @@ export function subscribeWorkspaceWorkflows(
   onUpdate: (wfs: N8nWorkflow[]) => void
 ): () => void {
   if (!workspaceId) return () => {};
-  const colRef = collection(db, 'workspaces', workspaceId, 'workflows');
-  return onSnapshot(
-    colRef,
-    (snap) => {
-      onUpdate(snap.docs.map((d) => d.data() as N8nWorkflow));
-    },
-    () => {
-      // Non-blocking skip
-    }
-  );
+  return subscribeLocal(`workspaces/${workspaceId}/workflows`, false, () => {
+    onUpdate(listCollection<N8nWorkflow>(`workspaces/${workspaceId}/workflows`));
+  });
 }
 
 export function subscribeWorkspaceAgents(
@@ -1257,16 +933,9 @@ export function subscribeWorkspaceAgents(
   onUpdate: (agents: AIAgent[]) => void
 ): () => void {
   if (!workspaceId) return () => {};
-  const colRef = collection(db, 'workspaces', workspaceId, 'agents');
-  return onSnapshot(
-    colRef,
-    (snap) => {
-      onUpdate(snap.docs.map((d) => d.data() as AIAgent));
-    },
-    () => {
-      // Non-blocking skip
-    }
-  );
+  return subscribeLocal(`workspaces/${workspaceId}/agents`, false, () => {
+    onUpdate(listCollection<AIAgent>(`workspaces/${workspaceId}/agents`));
+  });
 }
 
 export function subscribeSharedWorkspaceDoc(
@@ -1274,21 +943,45 @@ export function subscribeSharedWorkspaceDoc(
   onUpdate: (ws: ProjectWorkspace) => void
 ): () => void {
   if (!workspaceId) return () => {};
-  return onSnapshot(
-    doc(db, 'workspaces', workspaceId),
-    async (snap) => {
-      if (!snap.exists()) return;
-      const baseWs = { ...(snap.data() as ProjectWorkspace), id: snap.id };
-      const hydrated = await fetchRepositorySubcollections(baseWs);
-      onUpdate(hydrated);
-    },
-    () => {
-      // Non-blocking skip
-    }
-  );
+  return subscribeLocal(`workspaces/${workspaceId}`, true, async () => {
+    const stored = getLocalDoc<ProjectWorkspace>(`workspaces/${workspaceId}`);
+    if (!stored) return;
+    const baseWs = { ...stored, id: workspaceId };
+    const hydrated = await fetchRepositorySubcollections(baseWs);
+    onUpdate(hydrated);
+  });
 }
 
+export function subscribeUserCollection<T>(
+  userId: string,
+  segment: string,
+  onUpdate: (items: T[]) => void
+): () => void {
+  const prefix = `users/${userId}/${segment}`;
+  return subscribeLocal(prefix, false, () => onUpdate(listCollection<T>(prefix)));
+}
 
+export function subscribeUserWorkspaces(
+  userId: string,
+  onUpdate: (workspaces: ProjectWorkspace[]) => void
+): () => void {
+  return subscribeLocal('workspaces/', false, () => {
+    const ownedAndMember = listCollection<ProjectWorkspace>('workspaces').filter(
+      (w) =>
+        w.ownerId === userId ||
+        Boolean(getLocalDoc(`workspaces/${w.id}/members/${userId}`))
+    );
+    onUpdate(ownedAndMember.map((w) => ({ ...w, isDemo: false })));
+  });
+}
 
-
-
+export function subscribeUserWorkflows(
+  userId: string,
+  onUpdate: (workflows: N8nWorkflow[]) => void
+): () => void {
+  return subscribeLocal('workflows/', false, () => {
+    onUpdate(
+      listCollection<N8nWorkflow>('workflows').filter((w) => w.ownerId === userId)
+    );
+  });
+}

@@ -8,7 +8,7 @@ import {
   resolveGeminiApiKey,
 } from '@/server/gemini.server';
 import { jsonResponse } from '@/server/http.server';
-import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
+import { verifySessionBearer } from '@/server/session.server';
 
 type ChangedFile = { path: string; additions?: number; deletions?: number; diffSnippet?: string };
 
@@ -16,7 +16,7 @@ export const Route = createFileRoute('/api/copilot/review-pr')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const caller = await verifyFirebaseBearerToken(request);
+        const caller = await verifySessionBearer(request);
         if (!caller) {
           return jsonResponse(
             { ok: false, error: 'Sign in to use this AI feature.' },

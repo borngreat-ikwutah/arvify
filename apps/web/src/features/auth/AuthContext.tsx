@@ -1,17 +1,5 @@
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
-import {
-  User as FirebaseUser,
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut as fbSignOut,
-  updateProfile
-} from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db, googleProvider } from '@/shared/platform/firebase';
-import { signInApiSession, signOutApiSession } from './apiAuth';
+import React, { createContext, useContext, useMemo, useState } from 'react';
+import { authClient, toSessionUser, type SessionUser } from './apiAuth';
 import { generateInitialsAvatar } from '@/features/repository/versionControl';
 import { UserProfile } from '@/shared/types/index';
 
@@ -25,12 +13,11 @@ export type AuthErrorReason =
   | null;
 
 interface AuthContextType {
-  firebaseUser: FirebaseUser | null;
+  user: SessionUser | null;
   userProfile: UserProfile | null;
   loading: boolean;
   error: string | null;
   errorReason: AuthErrorReason;
-  loginWithGoogle: () => Promise<boolean>;
   loginWithEmail: (email: string, password: string) => Promise<boolean>;
   signupWithEmail: (name: string, email: string, password: string) => Promise<boolean>;
   sendPasswordReset: (email: string) => Promise<boolean>;
@@ -40,191 +27,66 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-function mapFirebaseAuthError(err: any): { message: string; reason: AuthErrorReason } {
-  const code = String(err?.code || '').toLowerCase();
-  const rawMessage = String(err?.message || '').toLowerCase();
-
-  if (code === 'auth/popup-blocked' || rawMessage.includes('popup-blocked')) {
-    return {
-      reason: 'popup_blocked',
-      message:
-        'Your browser blocked the Google sign-in window. Allow popups for this site or open Arvify in a new tab to sign in.'
-    };
+function mapAuthError(err: { code?: string; message?: string } | null, fallback: string): string {
+  const code = String(err?.code || '').toUpperCase();
+  if (code.includes('INVALID_EMAIL_OR_PASSWORD') || code.includes('INVALID_PASSWORD')) {
+    return 'Email or password is incorrect. Check both and try again.';
   }
-
-  if (
-    code === 'auth/popup-closed-by-user' ||
-    code === 'auth/cancelled-popup-request' ||
-    rawMessage.includes('popup-closed-by-user') ||
-    rawMessage.includes('cancelled-popup-request')
-  ) {
-    return {
-      reason: 'cancelled',
-      message: 'Google sign-in was closed before finishing. Click "Continue with Google" to try again.'
-    };
+  if (code.includes('USER_ALREADY_EXISTS') || code.includes('EMAIL_ALREADY')) {
+    return 'An account with this email already exists. Try signing in instead.';
   }
-
-  if (code === 'auth/unauthorized-domain' || rawMessage.includes('unauthorized-domain')) {
-    return {
-      reason: 'unauthorized_domain',
-      message:
-        'Google sign-in is only enabled on approved app URLs (such as localhost or your published Arvify link). Open the app from that URL to sign in.'
-    };
+  if (code.includes('PASSWORD_TOO_WEAK') || code.includes('PASSWORD_TOO_SHORT')) {
+    return 'Password is too weak. Use at least 8 characters.';
   }
-
-  if (code === 'auth/network-request-failed' || rawMessage.includes('network-request-failed')) {
-    return {
-      reason: 'network',
-      message: 'Could not reach Google sign-in right now. Check your connection and try again.'
-    };
+  if (code.includes('INVALID_EMAIL')) {
+    return 'That email address does not look valid.';
   }
-
-  if (
-    code === 'auth/operation-not-allowed' ||
-    code === 'auth/admin-restricted-operation' ||
-    rawMessage.includes('operation-not-allowed') ||
-    rawMessage.includes('admin-restricted-operation')
-  ) {
-    return {
-      reason: 'provider_disabled',
-      message: 'That sign-in method is not enabled for this workspace. Please use "Continue with Google" instead.'
-    };
+  if (code.includes('TOO_MANY_REQUESTS')) {
+    return 'Too many attempts. Wait a few minutes and try again.';
   }
+  return fallback;
+}
 
-  if (rawMessage.includes('internal assertion failed')) {
-    return {
-      reason: 'popup_blocked',
-      message:
-        'Sign-in could not open inside this embedded window. Try opening Arvify in a new browser tab to sign in with Google.'
-    };
-  }
-
+function toUserProfile(user: SessionUser): UserProfile {
+  const displayName = (user.name || user.email.split('@')[0] || 'Arvify Builder').slice(0, 120);
   return {
-    reason: 'unknown',
-    message: 'Could not complete Google sign-in right now. Please try again or continue in Guest Mode.'
+    id: user.id,
+    name: displayName,
+    username: user.email.split('@')[0] || `builder_${user.id.substring(0, 6)}`,
+    email: user.email,
+    avatar: user.image || generateInitialsAvatar(displayName),
+    role: 'Automation Builder',
+    reputation: 250,
+    bio: 'Building automated workflows and AI assistants in Arvify.',
+    badges: ['Verified Builder'],
+    skills: ['Workflows', 'AI Assistants'],
+    contributionsCount: 1
   };
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const session = authClient.useSession();
   const [error, setError] = useState<string | null>(null);
   const [errorReason, setErrorReason] = useState<AuthErrorReason>(null);
-  const isGoogleLoginInProgress = useRef(false);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (user) {
-        try {
-          const userDocRef = doc(db, 'users', user.uid);
-          const userSnap = await getDoc(userDocRef);
-
-          if (userSnap.exists()) {
-            setUserProfile(userSnap.data() as UserProfile);
-          } else {
-            const displayName = (user.displayName || user.email?.split('@')[0] || 'Arvify Builder').slice(0, 120);
-            const initialProfile: UserProfile = {
-              id: user.uid,
-              name: displayName,
-              username: user.email?.split('@')[0] || `builder_${user.uid.substring(0, 6)}`,
-              email: user.email || `${user.uid.substring(0, 8)}@arvify.app`,
-              avatar: user.photoURL || generateInitialsAvatar(displayName),
-              role: 'Automation Builder',
-              reputation: 250,
-              bio: 'Building automated workflows and AI assistants in Arvify.',
-              badges: ['Verified Builder'],
-              skills: ['Workflows', 'AI Assistants'],
-              contributionsCount: 1
-            };
-
-            await setDoc(userDocRef, initialProfile);
-            setUserProfile(initialProfile);
-          }
-          setError(null);
-          setErrorReason(null);
-        } catch {
-          const displayName = (user.displayName || user.email?.split('@')[0] || 'Arvify Builder').slice(0, 120);
-          setUserProfile({
-            id: user.uid,
-            name: displayName,
-            username: user.email?.split('@')[0] || `builder_${user.uid.substring(0, 6)}`,
-            email: user.email || `${user.uid.substring(0, 8)}@arvify.app`,
-            avatar: user.photoURL || generateInitialsAvatar(displayName),
-            role: 'Automation Builder',
-            reputation: 250,
-            bio: 'Building automated workflows and AI assistants in Arvify.',
-            badges: ['Verified Builder'],
-            skills: ['Workflows', 'AI Assistants'],
-            contributionsCount: 1
-          });
-        }
-      } else {
-        setUserProfile(null);
-      }
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  const loginWithGoogle = async (): Promise<boolean> => {
-    if (isGoogleLoginInProgress.current) return false;
-    isGoogleLoginInProgress.current = true;
-    setError(null);
-    setErrorReason(null);
-
-    try {
-      await signInWithPopup(auth, googleProvider);
-      return true;
-    } catch (err: any) {
-      const mapped = mapFirebaseAuthError(err);
-      setError(mapped.message);
-      setErrorReason(mapped.reason);
-      return false;
-    } finally {
-      setTimeout(() => {
-        isGoogleLoginInProgress.current = false;
-      }, 600);
-    }
-  };
-
-  const mapEmailAuthError = (err: any): string => {
-    const code = String(err?.code || '').toLowerCase();
-    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
-      return 'Email or password is incorrect. Check both and try again.';
-    }
-    if (code === 'auth/email-already-in-use') {
-      return 'An account with this email already exists. Try signing in instead.';
-    }
-    if (code === 'auth/weak-password') {
-      return 'Password is too weak. Use at least 6 characters.';
-    }
-    if (code === 'auth/invalid-email') {
-      return 'That email address does not look valid.';
-    }
-    if (code === 'auth/too-many-requests') {
-      return 'Too many attempts. Wait a few minutes and try again.';
-    }
-    if (code === 'auth/network-request-failed') {
-      return 'Could not reach sign-in right now. Check your connection and try again.';
-    }
-    if (code === 'auth/operation-not-allowed') {
-      return 'Email sign-in is not enabled for this project. Use Continue with Google instead.';
-    }
-    return 'Could not complete that right now. Please try again.';
-  };
+  const user = useMemo(
+    () => (session.data?.user ? toSessionUser(session.data.user) : null),
+    [session.data]
+  );
+  const userProfile = useMemo(() => (user ? toUserProfile(user) : null), [user]);
 
   const loginWithEmail = async (email: string, password: string): Promise<boolean> => {
     setError(null);
     setErrorReason(null);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
-      await signInApiSession(email.trim(), password);
+      const res = await authClient.signIn.email({ email: email.trim(), password });
+      if (res.error) {
+        setError(mapAuthError(res.error, 'Could not sign in right now. Please try again.'));
+        return false;
+      }
       return true;
-    } catch (err: any) {
-      setError(mapEmailAuthError(err));
+    } catch {
+      setError('Could not sign in right now. Check your connection and try again.');
       return false;
     }
   };
@@ -233,36 +95,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null);
     setErrorReason(null);
     try {
-      const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      const displayName = name.trim();
-      if (displayName) {
-        await updateProfile(credential.user, { displayName });
+      const res = await authClient.signUp.email({
+        email: email.trim(),
+        password,
+        name: name.trim() || email.trim().split('@')[0]
+      });
+      if (res.error) {
+        setError(mapAuthError(res.error, 'Could not create your account right now. Please try again.'));
+        return false;
       }
-      await signInApiSession(email.trim(), password, displayName);
       return true;
-    } catch (err: any) {
-      setError(mapEmailAuthError(err));
+    } catch {
+      setError('Could not create your account right now. Check your connection and try again.');
       return false;
     }
   };
 
-  const sendPasswordReset = async (email: string): Promise<boolean> => {
-    setError(null);
-    setErrorReason(null);
-    try {
-      await sendPasswordResetEmail(auth, email.trim());
-      return true;
-    } catch (err: any) {
-      setError(mapEmailAuthError(err));
-      return false;
-    }
+  const sendPasswordReset = async (): Promise<boolean> => {
+    setError('Password reset email is not configured yet.');
+    return false;
   };
 
   const logout = async () => {
-    await signOutApiSession();
     try {
-      await fbSignOut(auth);
-      setUserProfile(null);
+      await authClient.signOut();
     } catch {
       // Ignore logout errors
     }
@@ -276,12 +132,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   return (
     <AuthContext.Provider
       value={{
-        firebaseUser,
+        user,
         userProfile,
-        loading,
+        loading: session.isPending,
         error,
         errorReason,
-        loginWithGoogle,
         loginWithEmail,
         signupWithEmail,
         sendPasswordReset,

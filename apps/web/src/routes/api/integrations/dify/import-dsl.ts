@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { verifyFirebaseBearerToken } from '@/server/firebaseAdmin.server';
+import { verifySessionBearer } from '@/server/session.server';
 import {
   createCorrelationId,
   isBlockedUrl,
@@ -12,7 +12,7 @@ export const Route = createFileRoute('/api/integrations/dify/import-dsl')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const caller = await verifyFirebaseBearerToken(request);
+        const caller = await verifySessionBearer(request);
         if (!caller) {
           return jsonResponse({ ok: false, error: 'Sign in to use integrations.' }, 401);
         }

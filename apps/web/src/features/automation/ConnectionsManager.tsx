@@ -24,7 +24,6 @@ import {
   subscribeConnections
 } from './connectionsService';
 import { AppIcon, getAppAccentClasses } from './AppIcon';
-import { GoogleSignInButton } from './GoogleSignInButton';
 import {
   connectGoogleWorkspace,
   disconnectGoogleWorkspace,
@@ -401,11 +400,14 @@ export const ConnectionsManager: React.FC = () => {
               Disconnect
             </button>
           ) : (
-            <GoogleSignInButton
+            <button
+              type="button"
               onClick={handleConnectGoogle}
               disabled={isConnectingGoogle}
-              label={isConnectingGoogle ? 'Connecting...' : 'Sign in with Google'}
-            />
+              className="px-4 py-2 rounded-xl bg-[#3d523c] hover:bg-[#324331] text-white text-xs font-semibold transition-colors disabled:opacity-50"
+            >
+              {isConnectingGoogle ? 'Connecting...' : 'Connect Google Workspace'}
+            </button>
           )}
         </div>
       </div>

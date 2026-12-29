@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { bearer } from 'better-auth/plugins';
 import { getDb, isDbConfigured } from '@arvify/db/client';
 import * as schema from '@arvify/db/schema';
 
@@ -29,6 +30,9 @@ function createAuth() {
       },
     }),
     emailAndPassword: { enabled: true },
+    // Lets the web Worker verify sessions with an Authorization bearer token
+    // instead of the api-domain cookie, which never reaches the web origin.
+    plugins: [bearer()],
   });
 }
 

@@ -1,8 +1,21 @@
 # Cloudflare Worker for the TanStack Start web app (@arvify/web, Nitro output)
 name = "arvify-web"
 main = ".output/server/index.mjs"
-compatibility_date = "2025-06-01"
+compatibility_date = "2025-10-01"
 compatibility_flags = ["nodejs_compat"]
+
+# Custom domain for the web app.
+# The deploy token needs Workers Scripts: Edit + Zone DNS: Edit + Zone Zone: Read
+# for the arvify.space zone (custom domains create DNS records automatically).
+routes = [{ pattern = "arvify.space", custom_domain = true }]
+
+[vars]
+API_BASE_URL = "https://arvify-api.arvify.workers.dev"
+
+# Nitro cloudflare-module output loads its chunks as separate modules.
+# Without no_bundle, wrangler esbuild-bundles them and the Worker 500s.
+no_bundle = true
+rules = [{ type = "ESModule", globs = ["**/*.mjs", "**/*.js"] }]
 
 [assets]
 directory = ".output/public"
@@ -10,6 +23,5 @@ binding = "ASSETS"
 
 # Secrets (never commit values):
 #   bunx wrangler secret put GEMINI_API_KEY
-#   bunx wrangler secret put DATABASE_URL
-#   bunx wrangler secret put CONNECTIONS_ENCRYPTION_KEY
-# Deploy with: bun run deploy   (builds first, then wrangler deploy)
+# Credits and connections live on the api Worker now, so web needs no database
+# secrets. Deploy with: bun run deploy   (builds first, then wrangler deploy)
