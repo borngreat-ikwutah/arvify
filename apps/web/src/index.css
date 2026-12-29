@@ -1,0 +1,505 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+
+  /* Olive Green Palette */
+  --color-olive-50: #f4f7f3;
+  --color-olive-100: #e5ece3;
+  --color-olive-200: #cdddc9;
+  --color-olive-300: #a7c4a1;
+  --color-olive-400: #7da575;
+  --color-olive-500: #5b8753;
+  --color-olive-600: #466c40;
+  --color-olive-700: #385533;
+  --color-olive-800: #2f452c;
+  --color-olive-900: #283a26;
+  --color-olive-950: #131e12;
+
+  /* Velvet Burgundy Palette */
+  --color-burgundy-50: #fbf3f5;
+  --color-burgundy-100: #f7e7eb;
+  --color-burgundy-200: #efd2d9;
+  --color-burgundy-300: #e2b0bc;
+  --color-burgundy-400: #ce8396;
+  --color-burgundy-500: #b95d74;
+  --color-burgundy-600: #a0435a;
+  --color-burgundy-700: #853347;
+  --color-burgundy-800: #6f2d3d;
+  --color-burgundy-900: #5f2937;
+  --color-burgundy-950: #35131c;
+
+  /* Warm Parchment Cream & Deep Espresso Charcoal */
+  --color-cream-canvas: #faf7f2;
+  --color-cream-subtle: #f3efe9;
+  --color-cream-card: #ffffff;
+  --color-cream-border: #e5ddd1;
+  --color-cream-border-subtle: #efe9df;
+
+  --color-espresso-text: #191c18;
+  --color-espresso-muted: #50584b;
+  --color-espresso-faint: #778072;
+
+  /* Restrained Secondary Accents (AI Warm Amber & Success Warm Teal) */
+  --color-amber-ai: #b4691e;
+  --color-amber-ai-soft: #fdf6ec;
+  --color-teal-ok: #1f7a67;
+  --color-teal-ok-soft: #eef8f5;
+
+  /* Dark Mode Tokens (Deep Olive Espresso) */
+  --color-night-canvas: #121712;
+  --color-night-surface: #182018;
+  --color-night-card: #1e271e;
+  --color-night-border: #2c3a2b;
+  --color-night-border-subtle: #243023;
+  --color-night-text: #f0f5ef;
+  --color-night-muted: #a3b2a0;
+
+  /* Landing Page Tokens (exact port of AI Studio arvify.zip palette, light) */
+  --color-landing-bg: #e7ece4;
+  --color-landing-frame: #123524;
+  --color-landing-panel-soft: #e9e5dc;
+  --color-landing-panel-deep: #18422c;
+  --color-landing-card: #fbf7f1;
+  --color-landing-border: rgba(23, 64, 43, 0.14);
+  --color-landing-text: #122419;
+  --color-landing-heading: #17402b;
+  --color-landing-accent: #2b7349;
+  --color-landing-node: rgba(226, 238, 227, 0.56);
+  --color-landing-cta: #7c2238;
+  --color-landing-cta-hover: #63192b;
+  --color-landing-cta-text: #ffffff;
+  --color-landing-maroon: #7c2238;
+  --color-landing-maroon-soft: rgba(124, 34, 56, 0.11);
+  --color-landing-maroon-border: rgba(124, 34, 56, 0.34);
+  --color-landing-maroon-text: #721e33;
+  --color-landing-on-deep: #fbf7f1;
+  --color-landing-on-deep-muted: #e3eae1;
+  --color-landing-on-deep-btn: rgba(251, 247, 241, 0.94);
+  --color-landing-muted: #2f4336;
+  --color-landing-ghost-border: rgba(23, 64, 43, 0.45);
+  --color-landing-backdrop: rgba(10, 18, 13, 0.54);
+  --color-landing-chip: rgba(255, 252, 247, 0.62);
+  --color-landing-alert-bg: rgba(124, 34, 56, 0.1);
+  --color-landing-alert-text: #721e33;
+  --color-landing-alert-border: #7c2238;
+  --color-landing-focus: #7c2238;
+  --color-landing-glass: rgba(255, 252, 247, 0.42);
+  --color-landing-glass-solid: #fbf7f1;
+  --color-landing-glass-border: rgba(255, 253, 249, 0.82);
+  --color-landing-accent-text: #ffffff;
+  --color-landing-illus-bg: #18422c;
+  --color-landing-illus-grid: #ddebdd;
+  --color-landing-illus-bar: #123524;
+  --color-landing-illus-bar-border: #a9dcb8;
+  --color-landing-illus-accent: #7ad198;
+  --color-landing-illus-muted: #3a5444;
+  --shadow-landing-card: 0 16px 38px -10px rgba(18, 53, 36, 0.16);
+  --shadow-landing-frame: 0 28px 70px -20px rgba(7, 17, 11, 0.48);
+  --shadow-landing-glass: inset 0 1.5px 1px rgba(255, 255, 255, 0.96), inset 0 -1px 1px rgba(255, 255, 255, 0.4), inset 0 0 0 1px rgba(23, 64, 43, 0.05), 0 14px 36px -10px rgba(18, 53, 36, 0.16);
+  --landing-canvas-image: radial-gradient(560px 440px at 8% 12%, rgba(72, 174, 114, 0.54) 0%, transparent 72%), radial-gradient(540px 420px at 90% 10%, rgba(164, 52, 79, 0.26) 0%, transparent 72%), radial-gradient(620px 460px at 50% 24%, rgba(246, 221, 186, 0.78) 0%, transparent 74%), radial-gradient(580px 460px at 14% 62%, rgba(244, 214, 176, 0.7) 0%, transparent 72%), radial-gradient(600px 460px at 84% 58%, rgba(47, 134, 84, 0.42) 0%, transparent 72%), radial-gradient(500px 380px at 52% 84%, rgba(154, 48, 74, 0.22) 0%, transparent 72%), radial-gradient(560px 440px at 18% 92%, rgba(88, 184, 128, 0.38) 0%, transparent 74%);
+  --landing-btn-grad: linear-gradient(180deg, #942d46 0%, #6d1b30 100%);
+  --landing-btn-primary-shadow: inset 0 1px 0 rgba(255, 244, 240, 0.42), 0 8px 22px rgba(95, 22, 40, 0.3);
+  --landing-btn-primary-shadow-hover: inset 0 1px 0 rgba(255, 236, 240, 0.52), 0 12px 26px rgba(95, 22, 40, 0.38);
+  --landing-glass-sheen: linear-gradient(155deg, rgba(255, 253, 250, 0.62) 0%, rgba(255, 248, 240, 0.26) 55%, rgba(238, 246, 239, 0.34) 100%);
+  --landing-glass-soft-sheen: linear-gradient(155deg, rgba(255, 252, 246, 0.5) 0%, rgba(247, 240, 230, 0.24) 100%);
+  --landing-glass-header: linear-gradient(180deg, rgba(255, 253, 250, 0.68) 0%, rgba(250, 244, 235, 0.44) 100%);
+  --landing-glass-deep: linear-gradient(155deg, rgba(30, 79, 53, 0.84) 0%, rgba(18, 53, 36, 0.9) 100%);
+  --landing-glass-filter: blur(26px) saturate(190%);
+}
+
+/* Landing dark-mode token overrides (exact port values) */
+.dark {
+  --color-landing-bg: #08130d;
+  --color-landing-frame: #040a06;
+  --color-landing-panel-soft: #14261c;
+  --color-landing-card: #101f17;
+  --color-landing-border: rgba(251, 247, 241, 0.16);
+  --color-landing-text: #f6f1e9;
+  --color-landing-heading: #a9dcb8;
+  --color-landing-accent: #7ad198;
+  --color-landing-node: rgba(251, 247, 241, 0.08);
+  --color-landing-cta: #9e334e;
+  --color-landing-cta-hover: #872840;
+  --color-landing-maroon: #d26580;
+  --color-landing-maroon-soft: rgba(210, 101, 128, 0.2);
+  --color-landing-maroon-border: rgba(240, 160, 180, 0.44);
+  --color-landing-maroon-text: #f8c9d4;
+  --color-landing-muted: #cbd4c8;
+  --color-landing-ghost-border: rgba(169, 220, 184, 0.56);
+  --color-landing-backdrop: rgba(0, 0, 0, 0.72);
+  --color-landing-chip: rgba(251, 247, 241, 0.1);
+  --color-landing-alert-bg: rgba(210, 101, 128, 0.18);
+  --color-landing-alert-text: #f8c9d4;
+  --color-landing-alert-border: #f0a0b4;
+  --color-landing-focus: #f6f1e9;
+  --color-landing-glass: rgba(18, 34, 25, 0.48);
+  --color-landing-glass-solid: #122219;
+  --color-landing-glass-border: rgba(255, 249, 242, 0.2);
+  --color-landing-accent-text: #08130d;
+  --color-landing-illus-bar: #08130d;
+  --shadow-landing-card: 0 16px 40px rgba(0, 0, 0, 0.46);
+  --shadow-landing-frame: 0 28px 70px -20px rgba(0, 0, 0, 0.84);
+  --shadow-landing-glass: inset 0 1px 0 rgba(255, 252, 248, 0.26), inset 0 -1px 0 rgba(255, 252, 248, 0.05), 0 14px 36px rgba(0, 0, 0, 0.42);
+  --landing-canvas-image: radial-gradient(560px 440px at 8% 12%, rgba(64, 168, 108, 0.32) 0%, transparent 72%), radial-gradient(540px 420px at 90% 10%, rgba(176, 52, 82, 0.32) 0%, transparent 72%), radial-gradient(620px 460px at 50% 24%, rgba(220, 185, 138, 0.14) 0%, transparent 74%), radial-gradient(580px 460px at 14% 62%, rgba(212, 174, 128, 0.13) 0%, transparent 72%), radial-gradient(600px 460px at 84% 58%, rgba(44, 138, 86, 0.28) 0%, transparent 72%), radial-gradient(500px 380px at 52% 84%, rgba(168, 48, 78, 0.28) 0%, transparent 72%), radial-gradient(560px 440px at 18% 92%, rgba(68, 166, 110, 0.22) 0%, transparent 74%);
+  --landing-btn-grad: linear-gradient(180deg, #b23e5b 0%, #86253e 100%);
+  --landing-btn-primary-shadow: inset 0 1px 0 rgba(255, 236, 240, 0.34), 0 8px 22px rgba(0, 0, 0, 0.42);
+  --landing-btn-primary-shadow-hover: inset 0 1px 0 rgba(255, 236, 240, 0.42), 0 12px 26px rgba(0, 0, 0, 0.5);
+  --landing-glass-sheen: linear-gradient(155deg, rgba(255, 250, 244, 0.13) 0%, rgba(16, 32, 23, 0.42) 55%, rgba(18, 30, 24, 0.56) 100%);
+  --landing-glass-soft-sheen: linear-gradient(155deg, rgba(255, 248, 240, 0.1) 0%, rgba(14, 28, 20, 0.36) 100%);
+  --landing-glass-header: linear-gradient(180deg, rgba(28, 48, 36, 0.62) 0%, rgba(12, 24, 17, 0.54) 100%);
+  --landing-glass-deep: linear-gradient(155deg, rgba(34, 84, 57, 0.78) 0%, rgba(16, 46, 30, 0.88) 100%);
+}
+
+/* Base Body Styling */
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-cream-canvas);
+  color: var(--color-espresso-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.dark body {
+  background-color: var(--color-night-canvas);
+  color: var(--color-night-text);
+}
+
+/* Subtle Textured Warm Parchment & Deep Olive Canvas Surfaces */
+.arvify-canvas-bg {
+  background-color: #faf7f2;
+  background-image:
+    radial-gradient(ellipse 78% 48% at 12% 0%, rgba(232, 222, 206, 0.55) 0%, transparent 62%),
+    radial-gradient(ellipse 58% 42% at 90% 8%, rgba(226, 235, 223, 0.48) 0%, transparent 58%),
+    linear-gradient(180deg, #faf7f2 0%, #f4efe6 100%);
+}
+
+.dark .arvify-canvas-bg {
+  background-color: #111611;
+  background-image:
+    radial-gradient(ellipse 78% 48% at 12% 0%, rgba(46, 64, 44, 0.28) 0%, transparent 62%),
+    radial-gradient(ellipse 58% 42% at 90% 8%, rgba(84, 30, 44, 0.16) 0%, transparent 58%),
+    linear-gradient(180deg, #121712 0%, #0f140f 100%);
+}
+
+/* Warm-Tinted Elevation Shadows */
+.shadow-warm-sm {
+  box-shadow:
+    0 1px 2px rgba(48, 39, 28, 0.05),
+    0 2px 5px -1px rgba(48, 39, 28, 0.04);
+}
+
+.dark .shadow-warm-sm {
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.36),
+    0 2px 6px -1px rgba(0, 0, 0, 0.24);
+}
+
+.shadow-warm-md {
+  box-shadow:
+    0 4px 14px -3px rgba(48, 39, 28, 0.08),
+    0 2px 6px -1px rgba(48, 39, 28, 0.04);
+}
+
+.dark .shadow-warm-md {
+  box-shadow:
+    0 6px 18px -3px rgba(0, 0, 0, 0.46),
+    0 2px 6px -1px rgba(0, 0, 0, 0.3);
+}
+
+.shadow-warm-lg {
+  box-shadow:
+    0 12px 28px -6px rgba(48, 39, 28, 0.12),
+    0 4px 10px -2px rgba(48, 39, 28, 0.05);
+}
+
+.dark .shadow-warm-lg {
+  box-shadow:
+    0 14px 30px -6px rgba(0, 0, 0, 0.58),
+    0 4px 12px -2px rgba(0, 0, 0, 0.38);
+}
+
+.shadow-burgundy-cta {
+  box-shadow:
+    0 2px 8px -1px rgba(122, 28, 48, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.shadow-olive-cta {
+  box-shadow:
+    0 2px 8px -1px rgba(61, 82, 60, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Interactive Card Lift */
+.arvify-card-interactive {
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease;
+}
+
+.arvify-card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 8px 20px -4px rgba(48, 39, 28, 0.09),
+    0 3px 8px -2px rgba(48, 39, 28, 0.04);
+}
+
+.dark .arvify-card-interactive:hover {
+  box-shadow:
+    0 10px 22px -4px rgba(0, 0, 0, 0.5),
+    0 3px 8px -2px rgba(0, 0, 0, 0.32);
+}
+
+/* Section & Panel Entrance Animation */
+@keyframes arvifySectionEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.arvify-section-enter {
+  animation: arvifySectionEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Guided Tour Coach-Mark Entrance (Fade + Slight Scale) */
+@keyframes arvifyTourCardEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.arvify-tour-card-enter {
+  animation: arvifyTourCardEnter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Automation Studio Active & Success Edge Flow */
+@keyframes arvifyEdgeFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.arvify-edge-flow {
+  stroke-dasharray: 6 6;
+  animation: arvifyEdgeFlow 1s linear infinite;
+}
+
+/* Obvious Running Step Glow Pulse */
+@keyframes arvifyNodeRunning {
+  0%, 100% {
+    box-shadow: 0 0 0 3px rgba(180, 105, 30, 0.28), 0 8px 24px rgba(180, 105, 30, 0.25);
+    transform: scale(1.02);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(180, 105, 30, 0.16), 0 10px 30px rgba(180, 105, 30, 0.42);
+    transform: scale(1.04);
+  }
+}
+
+.arvify-node-running {
+  animation: arvifyNodeRunning 900ms ease-in-out infinite;
+}
+
+/* Warm Loading Skeleton Shimmer */
+@keyframes arvifySkeletonPulse {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.arvify-skeleton {
+  background: linear-gradient(90deg, #ede6db 0%, #f5f0e7 50%, #ede6db 100%);
+  animation: arvifySkeletonPulse 1.5s ease-in-out infinite;
+}
+
+.dark .arvify-skeleton {
+  background: linear-gradient(90deg, #1a231a 0%, #222e22 50%, #1a231a 100%);
+  animation: arvifySkeletonPulse 1.5s ease-in-out infinite;
+}
+
+/* Cinematic Intro 2.5D Animations */
+@keyframes arvifyIntroMarkDraw {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0.15;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes arvifyIntroNodePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.arvify-mark-path {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: arvifyIntroMarkDraw 850ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.arvify-mark-path-1 {
+  animation-delay: 950ms;
+}
+
+.arvify-mark-path-2 {
+  animation-delay: 1120ms;
+}
+
+.arvify-mark-path-3 {
+  animation-delay: 1320ms;
+}
+
+.arvify-mark-node {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: arvifyIntroNodePop 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.arvify-mark-node-1 {
+  animation-delay: 820ms;
+}
+
+.arvify-mark-node-2 {
+  animation-delay: 1220ms;
+}
+
+.arvify-mark-node-3 {
+  animation-delay: 1380ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arvify-section-enter,
+  .arvify-tour-card-enter,
+  .arvify-edge-flow,
+  .arvify-node-running,
+  .arvify-skeleton,
+  .arvify-mark-path,
+  .arvify-mark-node {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    stroke-dasharray: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .arvify-card-interactive:hover {
+    transform: none;
+  }
+}
+
+/* Elegant Warm Minimalist Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd6c8;
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #2f3e2e;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #aabda7;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #3f523e;
+}
+
+/* Landing — named reusable surfaces (exact port of arvify.zip index.css primitives) */
+.arvify-landing-canvas { background-color: var(--color-landing-bg); background-image: var(--landing-canvas-image); background-size: 100% 1080px; background-repeat: repeat-y; }
+.arvify-landing-h1 { font-size: clamp(32px, 5.6vw, 62px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.08; }
+.arvify-landing-h2 { font-size: clamp(26px, 3.8vw, 40px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.14; }
+.arvify-landing-panel-heading { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.22; }
+@media (min-width: 640px) { .arvify-landing-panel-heading { font-size: 25px; } }
+:where(a, button, input, select, textarea, [tabindex]):focus-visible { outline: 3px solid var(--color-landing-focus); outline-offset: 3px; }
+.arvify-landing-skip-link { position: fixed; top: 0.75rem; left: 0.75rem; z-index: 100; transform: translateY(-160%); background-image: var(--landing-btn-grad); color: var(--color-landing-cta-text); padding: 0.75rem 1.25rem; border-radius: 999px; font-weight: 600; font-size: 14px; transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1); box-shadow: var(--landing-btn-primary-shadow); }
+.arvify-landing-skip-link:focus { transform: translateY(0); }
+.arvify-landing-header-pill { border-radius: 999px; background: var(--landing-glass-header); backdrop-filter: var(--landing-glass-filter); -webkit-backdrop-filter: var(--landing-glass-filter); border: 1px solid var(--color-landing-glass-border); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 12px 30px -14px rgba(18, 53, 36, 0.16); }
+.dark .arvify-landing-header-pill { box-shadow: inset 0 1px 0 rgba(255, 252, 248, 0.24), 0 12px 30px -12px rgba(0, 0, 0, 0.45); }
+.arvify-landing-card { border-radius: 24px; padding: 18px; background: var(--landing-glass-sheen); backdrop-filter: var(--landing-glass-filter); -webkit-backdrop-filter: var(--landing-glass-filter); border: 1px solid var(--color-landing-glass-border); box-shadow: var(--shadow-landing-glass); }
+.arvify-landing-panel-soft { border-radius: 24px; padding: 18px; background: var(--landing-glass-soft-sheen); backdrop-filter: var(--landing-glass-filter); -webkit-backdrop-filter: var(--landing-glass-filter); border: 1px solid var(--color-landing-glass-border); box-shadow: var(--shadow-landing-glass); }
+.arvify-landing-panel-deep { border-radius: 24px; padding: 20px; background: var(--landing-glass-deep); backdrop-filter: var(--landing-glass-filter); -webkit-backdrop-filter: var(--landing-glass-filter); border: 1px solid var(--color-landing-glass-border); box-shadow: inset 0 1px 0 rgba(255, 252, 246, 0.36), inset 0 -1px 0 rgba(255, 252, 246, 0.08), 0 18px 40px -10px rgba(12, 38, 25, 0.38); color: var(--color-landing-on-deep); }
+@media (min-width: 640px) { .arvify-landing-card, .arvify-landing-panel-soft { border-radius: 26px; padding: 24px; } .arvify-landing-panel-deep { border-radius: 26px; padding: 26px; } }
+.arvify-landing-pillar-card { transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+.arvify-landing-pillar-card:hover { transform: translateY(-2px); border-color: var(--color-landing-ghost-border); }
+.arvify-landing-pillar-card:active { transform: scale(0.98); }
+.arvify-landing-faq { border-radius: 24px; background: var(--landing-glass-sheen); backdrop-filter: var(--landing-glass-filter); -webkit-backdrop-filter: var(--landing-glass-filter); border: 1px solid var(--color-landing-glass-border); box-shadow: var(--shadow-landing-glass); }
+@media (min-width: 640px) { .arvify-landing-faq { border-radius: 26px; } }
+.arvify-landing-modal { border-radius: 24px; padding: 20px; background: var(--landing-glass-header); backdrop-filter: var(--landing-glass-filter); -webkit-backdrop-filter: var(--landing-glass-filter); border: 1px solid var(--color-landing-glass-border); box-shadow: var(--shadow-landing-glass); }
+@media (min-width: 640px) { .arvify-landing-modal { border-radius: 26px; padding: 24px; } }
+.arvify-landing-tabs { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px; max-width: 100%; border-radius: 22px; background: var(--landing-glass-soft-sheen); backdrop-filter: var(--landing-glass-filter); -webkit-backdrop-filter: var(--landing-glass-filter); border: 1px solid var(--color-landing-glass-border); box-shadow: var(--shadow-landing-glass); }
+@media (min-width: 640px) { .arvify-landing-tabs { padding: 5px; border-radius: 999px; } }
+.arvify-landing-tab { min-height: 40px; padding: 0 13px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--color-landing-muted); transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), color 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1); }
+@media (min-width: 640px) { .arvify-landing-tab { padding: 0 18px; font-size: 14px; } }
+.arvify-landing-tab:hover { color: var(--color-landing-heading); }
+.arvify-landing-tab-active { background: var(--color-landing-panel-deep); color: var(--color-landing-on-deep); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 14px rgba(18, 53, 36, 0.24); }
+.arvify-landing-tab-active:hover { color: var(--color-landing-on-deep); }
+.arvify-landing-tile { border-radius: 18px; padding: 14px 16px; background: var(--landing-glass-sheen); backdrop-filter: var(--landing-glass-filter); -webkit-backdrop-filter: var(--landing-glass-filter); border: 1px solid var(--color-landing-glass-border); box-shadow: var(--shadow-landing-glass); }
+.arvify-landing-node { border-radius: 14px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+.dark .arvify-landing-node { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); }
+.arvify-landing-btn-primary { border-radius: 999px; background-image: var(--landing-btn-grad); color: var(--color-landing-cta-text); box-shadow: var(--landing-btn-primary-shadow); transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), filter 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.arvify-landing-btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: var(--landing-btn-primary-shadow-hover); }
+.arvify-landing-btn-primary:active { transform: translateY(0) scale(0.985); }
+.arvify-landing-btn-on-deep { border-radius: 999px; background-color: var(--color-landing-on-deep-btn); color: var(--color-landing-heading); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 6px 16px rgba(10, 28, 18, 0.18); transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.arvify-landing-btn-on-deep:hover { background-color: var(--color-landing-on-deep); transform: translateY(-1px); }
+.arvify-landing-btn-on-deep:active { transform: translateY(0) scale(0.985); }
+.arvify-landing-btn-secondary { border-radius: 999px; background: var(--landing-glass-sheen); backdrop-filter: var(--landing-glass-filter); -webkit-backdrop-filter: var(--landing-glass-filter); color: var(--color-landing-heading); border: 1.5px solid var(--color-landing-ghost-border); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 20px rgba(18, 53, 36, 0.1); transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 160ms cubic-bezier(0.16, 1, 0.3, 1); }
+.dark .arvify-landing-btn-secondary { box-shadow: inset 0 1px 0 rgba(255, 250, 242, 0.18), 0 8px 20px rgba(0, 0, 0, 0.3); }
+.arvify-landing-btn-secondary:hover { background: var(--color-landing-panel-soft); }
+.arvify-landing-btn-secondary:active { transform: scale(0.985); }
+.arvify-landing-card .arvify-landing-btn-secondary, .arvify-landing-panel-soft .arvify-landing-btn-secondary, .arvify-landing-panel-deep .arvify-landing-btn-secondary, .arvify-landing-header-pill .arvify-landing-btn-secondary, .arvify-landing-modal .arvify-landing-btn-secondary, .arvify-landing-card .arvify-landing-tabs, .arvify-landing-panel-soft .arvify-landing-tabs, .arvify-landing-card .arvify-landing-node, .arvify-landing-panel-soft .arvify-landing-node, .arvify-landing-panel-deep .arvify-landing-node { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.arvify-landing-step-circle { border-radius: 999px; background-image: linear-gradient(180deg, #2d6f4b 0%, #17402b 100%); color: var(--color-landing-on-deep); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 6px 14px rgba(18, 53, 36, 0.24); }
+.arvify-landing-tag { border: 1px solid var(--color-landing-maroon-border); background-color: var(--color-landing-maroon-soft); color: var(--color-landing-maroon-text); }
+.arvify-landing-tag-live { background-color: rgba(43, 115, 73, 0.14); color: var(--color-landing-heading); border: 1px solid rgba(43, 115, 73, 0.38); }
+.dark .arvify-landing-tag-live { background-color: rgba(122, 209, 152, 0.16); color: #b4e5c3; border: 1px solid rgba(122, 209, 152, 0.42); }
+.arvify-landing-editorial-frame { border-radius: 22px; border: 1px solid var(--color-landing-glass-border); background-color: #173b27; box-shadow: 0 24px 60px -24px rgba(18, 53, 36, 0.24), 0 8px 20px -12px rgba(18, 53, 36, 0.14); }
+@media (min-width: 640px) { .arvify-landing-editorial-frame { border-radius: 30px; } }
+.dark .arvify-landing-editorial-frame { background-color: #0d1d15; box-shadow: 0 28px 68px -22px rgba(0, 0, 0, 0.62), 0 10px 26px -12px rgba(0, 0, 0, 0.44); }
+.arvify-landing-editorial-fallback { background: radial-gradient(62% 84% at 18% 42%, rgba(23, 64, 43, 0.92), transparent 72%), radial-gradient(54% 72% at 52% 48%, rgba(244, 237, 224, 0.92), transparent 74%), radial-gradient(60% 80% at 84% 46%, rgba(124, 34, 56, 0.88), transparent 72%), linear-gradient(135deg, #173b27 0%, #e7dfce 50%, #6d1b30 100%); }
+.dark .arvify-landing-editorial-fallback { background: radial-gradient(58% 82% at 18% 44%, rgba(39, 108, 70, 0.72), transparent 70%), radial-gradient(48% 66% at 52% 48%, rgba(235, 225, 206, 0.36), transparent 72%), radial-gradient(58% 78% at 84% 46%, rgba(148, 45, 70, 0.68), transparent 70%), linear-gradient(135deg, #0d1d15 0%, #1f2622 50%, #2b131a 100%); }
+.arvify-landing-editorial-scrim { background: linear-gradient(to top, rgba(9, 22, 14, 0.88) 0%, rgba(9, 22, 14, 0.64) 32%, rgba(9, 22, 14, 0.16) 56%, transparent 78%); pointer-events: none; }
+.arvify-landing-img-light { opacity: 1; }
+.arvify-landing-img-dark { opacity: 0; }
+.dark .arvify-landing-img-light { opacity: 0; }
+.dark .arvify-landing-img-dark { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .arvify-landing-btn-primary:hover, .arvify-landing-btn-primary:active, .arvify-landing-btn-on-deep:hover, .arvify-landing-btn-on-deep:active, .arvify-landing-btn-secondary:active, .arvify-landing-pillar-card:hover, .arvify-landing-pillar-card:active { transform: none; } }
+@media (prefers-reduced-transparency: reduce) { .arvify-landing-header-pill, .arvify-landing-card, .arvify-landing-panel-soft, .arvify-landing-faq, .arvify-landing-modal, .arvify-landing-btn-secondary, .arvify-landing-tabs, .arvify-landing-tile { background: var(--color-landing-glass-solid); backdrop-filter: none; -webkit-backdrop-filter: none; } .arvify-landing-panel-deep { background: var(--color-landing-panel-deep); backdrop-filter: none; -webkit-backdrop-filter: none; } .arvify-landing-canvas { background-image: none; background-color: var(--color-landing-bg); } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .arvify-landing-header-pill, .arvify-landing-card, .arvify-landing-panel-soft, .arvify-landing-faq, .arvify-landing-modal, .arvify-landing-btn-secondary, .arvify-landing-tabs, .arvify-landing-tile { background: var(--color-landing-glass-solid); } .arvify-landing-panel-deep { background: var(--color-landing-panel-deep); } }
