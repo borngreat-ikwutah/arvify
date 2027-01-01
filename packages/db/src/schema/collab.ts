@@ -21,7 +21,7 @@ export const activityActionEnum = (column: string) =>
     ]
   } as const);
 
-/** Ephemeral collaborator presence, polled over D1 until PR7 (PR5). */
+/** Ephemeral collaborator presence; live state in the per-workspace realtime DO, flushed to D1 at most once per minute (PR7). */
 export const workspacePresence = sqliteTable(
   'workspace_presence',
   {

@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { cors } from 'hono/cors';
 import { sql } from 'drizzle-orm';
-import { getAuth, getCaller } from './auth';
+import { getAuth } from './auth';
 import { createDb, getDb, isDbConfigured, setDbBinding } from '@arvify/db/client';
 import type { AppEnv } from './lib/env';
 import { HttpError } from './lib/errors';
@@ -20,6 +20,9 @@ import { createWorkspaceRoutes } from './workspaces/routes';
 import { createAgentRoutes } from './agents/routes';
 import { createCollabRoutes, createInviteRoutes } from './collab/routes';
 import { createRecordsRoutes } from './records/routes';
+import { createRealtimeRoutes } from './realtime/routes';
+
+export { WorkspaceRealtime } from './realtime/WorkspaceRealtime';
 
 const app = new Hono<AppEnv>();
 
@@ -61,16 +64,6 @@ app.get('/api/health', async (c) => {
   }
 });
 
-// Session probe for the web Worker. The get-session auth endpoint returns
-// null for bearer-only requests, so web route guards verify through here.
-app.get('/api/session', async (c) => {
-  const caller = await getCaller(c.req.raw);
-  if (!caller) {
-    return c.json({ ok: false, error: 'Not signed in.' }, 401);
-  }
-  return c.json({ ok: true, user: caller });
-});
-
 app.all('/api/auth/*', async (c) => {
   if (!isDbConfigured()) {
     return c.json({ ok: false, error: 'Auth store not configured.' }, 503);
@@ -93,6 +86,7 @@ app.route('/api/workflows', createWorkflowRoutes());
 app.route('/api/workflows', createShareRoutes());
 app.route('/api/workspaces', createWorkspaceRoutes());
 app.route('/api/workspaces', createCollabRoutes());
+app.route('/api/workspaces', createRealtimeRoutes());
 app.route('/api/invites', createInviteRoutes());
 app.route('/api/records', createRecordsRoutes());
 app.route('/api/agents', createAgentRoutes());

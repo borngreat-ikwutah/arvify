@@ -392,6 +392,95 @@ expect_status "owner lists execution runs" 200 "$CODE"
 jq -e --arg id "smoke-run-1-${RUN_ID}" '.runs[] | select(.id == $id and .status == "success")' "$WORK_DIR"/smoke-runs.json >/dev/null || fail "run list missing recorded run"
 PASS=$((PASS + 1)); echo "PASS: run list contains recorded run"
 
+# Realtime (PR7): ticket auth + DO presence broadcast + activity broadcast.
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$ADMIN_JAR" -X POST "${BASE}/api/workspaces/${COLLAB_WS_ID}/realtime-ticket" -H 'content-type: application/json' -d '{}')
+expect_status "outsider cannot get realtime ticket" 403 "$CODE"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/workspaces/${COLLAB_WS_ID}/realtime")
+expect_status "websocket upgrade without ticket rejected" 401 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-ticket-owner.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workspaces/${COLLAB_WS_ID}/realtime-ticket" -H 'content-type: application/json' -d '{}')
+expect_status "owner gets realtime ticket" 200 "$CODE"
+TICKET_OWNER=$(jq -r .ticket "$WORK_DIR"/smoke-ticket-owner.json)
+[ -n "$TICKET_OWNER" ] && [ "$TICKET_OWNER" != "null" ] || fail "owner ticket empty"
+PASS=$((PASS + 1)); echo "PASS: owner ticket non-empty"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-ticket-member.json -w '%{http_code}' -b "$OTHER_JAR" -X POST "${BASE}/api/workspaces/${COLLAB_WS_ID}/realtime-ticket" -H 'content-type: application/json' -d '{}')
+expect_status "member gets realtime ticket" 200 "$CODE"
+TICKET_MEMBER=$(jq -r .ticket "$WORK_DIR"/smoke-ticket-member.json)
+[ -n "$TICKET_MEMBER" ] && [ "$TICKET_MEMBER" != "null" ] || fail "member ticket empty"
+PASS=$((PASS + 1)); echo "PASS: member ticket non-empty"
+
+OTHER_COOKIE=$(awk '$6 ~ /session_token/ {c=$6"="$7} END {print c}' "$OTHER_JAR")
+[ -n "$OTHER_COOKIE" ] || fail "could not extract session cookie for realtime activity post"
+
+cat > "$WORK_DIR"/realtime-check.ts <<'EOF'
+const base = process.env.RT_BASE!;
+const wsId = process.env.RT_WS_ID!;
+const ticketA = process.env.RT_TICKET_A!;
+const ticketB = process.env.RT_TICKET_B!;
+const otherUid = process.env.RT_OTHER_UID!;
+const cookie = process.env.RT_COOKIE!;
+const wsBase = base.replace(/^http/, 'ws');
+
+function connect(ticket: string): { ws: WebSocket; messages: any[] } {
+  const messages: any[] = [];
+  const ws = new WebSocket(`${wsBase}/api/workspaces/${encodeURIComponent(wsId)}/realtime?ticket=${encodeURIComponent(ticket)}`);
+  ws.addEventListener('message', (ev: any) => {
+    try { messages.push(JSON.parse(String(ev.data))); } catch { /* ignore */ }
+  });
+  return { ws, messages };
+}
+
+async function waitFor(messages: any[], pred: (m: any) => boolean, label: string, timeoutMs = 10000): Promise<any> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const hit = messages.find(pred);
+    if (hit) return hit;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`timeout waiting for ${label}; got: ${JSON.stringify(messages)}`);
+}
+
+const a = connect(ticketA);
+await waitFor(a.messages, (m) => m.type === 'snapshot', 'snapshot for client A');
+const b = connect(ticketB);
+await waitFor(b.messages, (m) => m.type === 'snapshot', 'snapshot for client B');
+
+a.ws.send(JSON.stringify({
+  type: 'presence',
+  presence: { displayName: 'Smoke Other RT', mode: 'editing', lastActiveAt: new Date().toISOString() }
+}));
+const upsert = await waitFor(
+  b.messages,
+  (m) => m.type === 'presence:upsert' && m.presence?.uid === otherUid,
+  'presence broadcast to second client'
+);
+if (upsert.presence.displayName !== 'Smoke Other RT') throw new Error(`presence displayName mismatch: ${JSON.stringify(upsert)}`);
+console.log('PASS: realtime presence broadcast reaches second client');
+
+const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(wsId)}/activity`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', cookie },
+  body: JSON.stringify({ action: 'workflow_updated', targetName: 'RT Target' })
+});
+if (!res.ok) throw new Error(`activity POST failed HTTP ${res.status}`);
+await waitFor(
+  b.messages,
+  (m) => m.type === 'activity' && m.activity?.targetName === 'RT Target',
+  'activity broadcast to second client'
+);
+console.log('PASS: realtime activity broadcast reaches second client');
+
+a.ws.close();
+b.ws.close();
+process.exit(0);
+EOF
+
+RT_BASE="$BASE" RT_WS_ID="$COLLAB_WS_ID" RT_TICKET_A="$TICKET_MEMBER" RT_TICKET_B="$TICKET_OWNER" RT_OTHER_UID="$OTHER_UID" RT_COOKIE="$OTHER_COOKIE" \
+  timeout 30 bun run "$WORK_DIR"/realtime-check.ts || fail "realtime websocket presence/activity broadcast"
+PASS=$((PASS + 1)); echo "PASS: realtime websocket presence and activity broadcast"
+
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/workspaces/${COLLAB_WS_ID}")
 expect_status "delete collab workspace" 200 "$CODE"
 

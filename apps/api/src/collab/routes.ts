@@ -4,6 +4,7 @@ import type { AppEnv } from '../lib/env';
 import { HttpError } from '../lib/errors';
 import { parseBody } from '../lib/validate';
 import { createCollabService, type CollabCaller } from './service';
+import { notifyWorkspaceActivity } from '../realtime/internal';
 import {
   acceptInviteSchema,
   addMemberSchema,
@@ -155,6 +156,10 @@ export function createCollabRoutes() {
     const svc = createCollabService(dbOf(c));
     try {
       const activity = await svc.createActivity(callerOf(c), c.req.param('workspaceId'), body);
+      // REST stays the activity entry point (write-through D1); the
+      // per-workspace object then broadcasts the persisted row to
+      // sockets. Broadcast failure never fails the REST write.
+      await notifyWorkspaceActivity(c.env.REALTIME, c.req.param('workspaceId'), activity);
       return c.json({ ok: true, activity }, 201);
     } catch (err) {
       return fail(c, 'activity/create', err, 'Could not log this activity. Please try again.');
