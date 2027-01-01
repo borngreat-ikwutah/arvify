@@ -9,13 +9,14 @@ import type { WorkflowStepInput } from './schemas';
  * replaced wholesale on update (delete + insert in position order);
  * the DB unique index on (workflow_id, position) is the backstop, the
  * service validates uniqueness first for a clean 400.
- * The workflows table has no visibility or workspace column: DTOs
- * report `visibility: 'private'` (forced on create) and workflows are
- * owner-scoped until PR4/PR5 add sharing columns.
+ * `workspaceId`/`visibility` are real columns (PR4 migration 0005).
+ * Create still forces `private`; public/unlisted upgrades go through
+ * the publish/share endpoints, never generic CRUD.
  */
 
 export type WorkflowStatus = (typeof workflows.$inferSelect)['status'];
 export type WorkflowCategory = (typeof workflows.$inferSelect)['category'];
+export type WorkflowVisibility = (typeof workflows.$inferSelect)['visibility'];
 
 export interface WorkflowStepDto {
   id: string;
@@ -30,13 +31,14 @@ export interface WorkflowStepDto {
 export interface WorkflowDto {
   id: string;
   ownerId: string;
+  workspaceId: string | null;
   title: string;
   name: string;
   description: string;
   category: WorkflowCategory;
   tags: string[];
   status: WorkflowStatus;
-  visibility: 'private';
+  visibility: WorkflowVisibility;
   sourceListingId: string | null;
   publishedListingId: string | null;
   version: number;
@@ -47,6 +49,7 @@ export interface WorkflowDto {
 
 export interface CreateWorkflowInput {
   id?: string;
+  workspaceId?: string | null;
   title: string;
   description?: string;
   category?: WorkflowCategory;
@@ -55,12 +58,21 @@ export interface CreateWorkflowInput {
 }
 
 export interface UpdateWorkflowInput {
+  workspaceId?: string | null;
+  visibility?: WorkflowVisibility;
+  publishedListingId?: string | null;
   title?: string;
   description?: string;
   category?: WorkflowCategory;
   tags?: string[];
   status?: WorkflowStatus;
   steps?: WorkflowStepInput[];
+}
+
+/** The web client uses `default` for "no workspace"; store that as null. */
+export function normalizeWorkspaceId(value: string | null | undefined): string | null {
+  const ws = typeof value === 'string' ? value.trim() : '';
+  return ws && ws !== 'default' ? ws : null;
 }
 
 type WorkflowRow = typeof workflows.$inferSelect;
@@ -87,13 +99,14 @@ function toDto(row: WorkflowRow, steps: WorkflowStepDto[]): WorkflowDto {
   return {
     id: row.id,
     ownerId: row.ownerId,
+    workspaceId: row.workspaceId,
     title: row.title,
     name: row.title,
     description: row.description,
     category: row.category,
     tags,
     status: row.status,
-    visibility: 'private',
+    visibility: row.visibility,
     sourceListingId: row.sourceListingId,
     publishedListingId: row.publishedListingId,
     version: row.version,
@@ -105,6 +118,8 @@ function toDto(row: WorkflowRow, steps: WorkflowStepDto[]): WorkflowDto {
 
 export interface WorkflowRepository {
   listForUser(userId: string): Promise<WorkflowDto[]>;
+  listForWorkspace(workspaceId: string): Promise<WorkflowDto[]>;
+  listPublic(limit: number): Promise<WorkflowDto[]>;
   getById(id: string): Promise<WorkflowDto | null>;
   createForUser(
     userId: string,
@@ -156,6 +171,27 @@ export function createWorkflowRepository(db: Database): WorkflowRepository {
     return rows.map((r) => toDto(r, steps.get(r.id) ?? []));
   }
 
+  async function listForWorkspace(workspaceId: string): Promise<WorkflowDto[]> {
+    const rows = await db
+      .select()
+      .from(workflows)
+      .where(eq(workflows.workspaceId, workspaceId))
+      .orderBy(desc(workflows.updatedAt));
+    const steps = await stepsFor(rows.map((r) => r.id));
+    return rows.map((r) => toDto(r, steps.get(r.id) ?? []));
+  }
+
+  async function listPublic(limit: number): Promise<WorkflowDto[]> {
+    const rows = await db
+      .select()
+      .from(workflows)
+      .where(eq(workflows.visibility, 'public'))
+      .orderBy(desc(workflows.updatedAt))
+      .limit(limit);
+    const steps = await stepsFor(rows.map((r) => r.id));
+    return rows.map((r) => toDto(r, steps.get(r.id) ?? []));
+  }
+
   async function getById(id: string): Promise<WorkflowDto | null> {
     const [row] = await db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
     if (!row) return null;
@@ -176,6 +212,8 @@ export function createWorkflowRepository(db: Database): WorkflowRepository {
       .values({
         id,
         ownerId: userId,
+        workspaceId: normalizeWorkspaceId(input.workspaceId),
+        visibility: 'private',
         title: input.title,
         description: input.description ?? '',
         category: input.category ?? 'other',
@@ -197,6 +235,9 @@ export function createWorkflowRepository(db: Database): WorkflowRepository {
     const [current] = await db.select().from(workflows).where(eq(workflows.id, id)).limit(1);
     if (!current) return null;
     const set: Partial<WorkflowRow> = { updatedAt: new Date().toISOString(), version: current.version + 1 };
+    if (patch.workspaceId !== undefined) set.workspaceId = normalizeWorkspaceId(patch.workspaceId);
+    if (patch.visibility !== undefined) set.visibility = patch.visibility;
+    if (patch.publishedListingId !== undefined) set.publishedListingId = patch.publishedListingId;
     if (patch.title !== undefined) set.title = patch.title;
     if (patch.description !== undefined) set.description = patch.description;
     if (patch.category !== undefined) set.category = patch.category;
@@ -220,5 +261,5 @@ export function createWorkflowRepository(db: Database): WorkflowRepository {
     return deleted.length > 0;
   }
 
-  return { listForUser, getById, createForUser, update, delete: deleteWorkflow };
+  return { listForUser, listForWorkspace, listPublic, getById, createForUser, update, delete: deleteWorkflow };
 }

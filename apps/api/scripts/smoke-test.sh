@@ -202,6 +202,99 @@ expect_status "owner can change visibility" 200 "$CODE"
 [ "$(jq -r .workspace.visibility "$WORK_DIR"/smoke-ws-public.json)" = "public" ] || fail "owner visibility change must apply"
 PASS=$((PASS + 1)); echo "PASS: owner visibility change applies"
 
+# Publish / share / public reads (PR4).
+CODE=$(curl -s -o "$WORK_DIR"/smoke-pub-wf.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows" -H 'content-type: application/json' -d "{\"id\":\"smoke-pub-wf-1\",\"workspaceId\":\"${WS_ID}\",\"title\":\"Publish Flow\",\"description\":\"clean publish target\",\"steps\":[{\"appId\":\"gmail\",\"actionId\":\"send_email\",\"config\":{\"to\":\"a@example.com\"}}]}")
+expect_status "create publish workflow in workspace" 201 "$CODE"
+[ "$(jq -r .workflow.workspaceId "$WORK_DIR"/smoke-pub-wf.json)" = "$WS_ID" ] || fail "workflow workspaceId must persist"
+[ "$(jq -r .workflow.visibility "$WORK_DIR"/smoke-pub-wf.json)" = "private" ] || fail "workflow visibility must be forced private on create"
+PASS=$((PASS + 1)); echo "PASS: workflow workspaceId persisted and visibility forced private"
+PUB_WF_ID=$(jq -r .workflow.id "$WORK_DIR"/smoke-pub-wf.json)
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-secret-wf.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows" -H 'content-type: application/json' -d "{\"id\":\"smoke-secret-wf-1\",\"workspaceId\":\"${WS_ID}\",\"title\":\"Secret Flow\",\"steps\":[{\"appId\":\"slack\",\"actionId\":\"post_message\",\"config\":{\"apiKey\":\"sk_live_1234567890abcdef\"}}]}")
+expect_status "create secret workflow in workspace" 201 "$CODE"
+SECRET_WF_ID=$(jq -r .workflow.id "$WORK_DIR"/smoke-secret-wf.json)
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-publish-blocked.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/publish" -H 'content-type: application/json' -d "{\"workspaceId\":\"${WS_ID}\",\"visibility\":\"public\"}")
+expect_status "publish blocked by planted secret step" 422 "$CODE"
+jq -e '.findings[] | select(.severity == "high")' "$WORK_DIR"/smoke-publish-blocked.json >/dev/null || fail "blocked publish must return high findings"
+PASS=$((PASS + 1)); echo "PASS: blocked publish returns high findings"
+grep -q 'sk_live_1234567890abcdef' "$WORK_DIR"/smoke-publish-blocked.json && fail "secret leaked in blocked publish response"
+PASS=$((PASS + 1)); echo "PASS: blocked publish response hides the secret value"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/public/workflows/${PUB_WF_ID}")
+expect_status "blocked publish creates no listing (public single 404)" 404 "$CODE"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/workflows/${SECRET_WF_ID}")
+expect_status "delete secret workflow" 200 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-publish-ok.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/publish" -H 'content-type: application/json' -d "{\"workspaceId\":\"${WS_ID}\",\"visibility\":\"public\"}")
+expect_status "clean publish succeeds" 200 "$CODE"
+[ "$(jq -r .listing.workflowId "$WORK_DIR"/smoke-publish-ok.json)" = "$PUB_WF_ID" ] || fail "publish listing must reference the clean workflow"
+[ "$(jq -r '.listing.requiredApps | index("gmail") != null' "$WORK_DIR"/smoke-publish-ok.json)" = "true" ] || fail "listing requiredApps must derive from step appIds"
+PASS=$((PASS + 1)); echo "PASS: clean publish creates listing with requiredApps"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-explore.json -w '%{http_code}' "${BASE}/api/public/explore")
+expect_status "public explore without auth" 200 "$CODE"
+jq -e --arg id "$PUB_WF_ID" '.workflows[] | select(.id == $id)' "$WORK_DIR"/smoke-explore.json >/dev/null || fail "explore missing published workflow"
+PASS=$((PASS + 1)); echo "PASS: public explore contains published workflow without auth"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-public-wf.json -w '%{http_code}' "${BASE}/api/public/workflows/${PUB_WF_ID}")
+expect_status "public single workflow without auth" 200 "$CODE"
+[ "$(jq -r '.workflow.steps[0].appId' "$WORK_DIR"/smoke-public-wf.json)" = "gmail" ] || fail "public workflow steps missing"
+[ "$(jq -r '.workflow.steps[0].connectionId' "$WORK_DIR"/smoke-public-wf.json)" = "null" ] || fail "public workflow must strip connectionId"
+PASS=$((PASS + 1)); echo "PASS: public single read serves sanitized steps without auth"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-public-ws.json -w '%{http_code}' "${BASE}/api/public/workspaces/${WS_ID}")
+expect_status "public workspace without auth" 200 "$CODE"
+jq -e 'any(.workspace.members[]?; has("email")) | not' "$WORK_DIR"/smoke-public-ws.json >/dev/null || fail "public workspace members must not expose emails"
+PASS=$((PASS + 1)); echo "PASS: public workspace members have emails removed"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-share-wf.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows" -H 'content-type: application/json' -d '{"id":"smoke-share-wf-1","title":"Share Flow","steps":[{"appId":"slack","actionId":"post_message","config":{"apiKey":"sk_live_1234567890abcdef"}}]}')
+expect_status "create workflow to share" 201 "$CODE"
+SHARE_WF_ID=$(jq -r .workflow.id "$WORK_DIR"/smoke-share-wf.json)
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$OTHER_JAR" -X POST "${BASE}/api/workflows/${SHARE_WF_ID}/share" -H 'content-type: application/json' -d '{"visibility":"public"}')
+expect_status "outsider cannot share workflow" 403 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-share-blocked.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows/${SHARE_WF_ID}/share" -H 'content-type: application/json' -d '{"visibility":"public"}')
+expect_status "share with secret blocked" 422 "$CODE"
+jq -e '.findings[] | select(.severity == "high")' "$WORK_DIR"/smoke-share-blocked.json >/dev/null || fail "blocked share must return high findings"
+PASS=$((PASS + 1)); echo "PASS: blocked share returns findings"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-share-wf-get.json -w '%{http_code}' -b "$JAR" "${BASE}/api/workflows/${SHARE_WF_ID}")
+expect_status "read workflow after blocked share" 200 "$CODE"
+[ "$(jq -r .workflow.visibility "$WORK_DIR"/smoke-share-wf-get.json)" = "private" ] || fail "blocked share must not change visibility"
+PASS=$((PASS + 1)); echo "PASS: blocked share leaves visibility private"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-share-ok.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows/${SHARE_WF_ID}/share" -H 'content-type: application/json' -d '{"visibility":"public","autoRedact":true}')
+expect_status "share with autoRedact succeeds" 200 "$CODE"
+[ "$(jq -r .workflow.visibility "$WORK_DIR"/smoke-share-ok.json)" = "public" ] || fail "autoRedact share must set visibility public"
+PASS=$((PASS + 1)); echo "PASS: autoRedact share sets visibility public"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-share-wf-redacted.json -w '%{http_code}' -b "$JAR" "${BASE}/api/workflows/${SHARE_WF_ID}")
+expect_status "read workflow after autoRedact share" 200 "$CODE"
+[ "$(jq -r '.workflow.steps[0].config.apiKey' "$WORK_DIR"/smoke-share-wf-redacted.json)" = "[REDACTED]" ] || fail "autoRedact must persist the sanitized step config"
+PASS=$((PASS + 1)); echo "PASS: autoRedact persists sanitized form"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/public/workflows/${SHARE_WF_ID}")
+expect_status "shared workflow readable signed out" 200 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-unpublish.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/publish/unpublish" -H 'content-type: application/json' -d "{\"workspaceId\":\"${WS_ID}\"}")
+expect_status "unpublish workspace" 200 "$CODE"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/api/public/workflows/${PUB_WF_ID}")
+expect_status "unpublished workflow 404 signed out" 404 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-explore-after.json -w '%{http_code}' "${BASE}/api/public/explore")
+expect_status "public explore after unpublish" 200 "$CODE"
+jq -e --arg id "$PUB_WF_ID" 'any(.workflows[]?; .id == $id) | not' "$WORK_DIR"/smoke-explore-after.json >/dev/null || fail "unpublished workflow still in explore"
+PASS=$((PASS + 1)); echo "PASS: unpublish removes workflow from public explore"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/workflows/${PUB_WF_ID}")
+expect_status "delete published workflow" 200 "$CODE"
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/workflows/${SHARE_WF_ID}")
+expect_status "delete shared workflow" 200 "$CODE"
+
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/workflows/${WF_ID}")
 expect_status "delete workflow" 200 "$CODE"
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "${BASE}/api/workflows/${WF_ID}")

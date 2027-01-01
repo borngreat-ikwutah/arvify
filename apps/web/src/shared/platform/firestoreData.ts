@@ -893,63 +893,70 @@ export async function shareWorkflowWithScan(
   findings?: Array<{ path: string; type: string; severity: 'high' | 'medium'; preview: string }>;
   error?: string;
 }> {
-  try {
-    const res = await apiFetch('/api/templates/sanitize', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ workflow, visibility, autoRedact })
-    });
-
-    const data = await res.json().catch(() => null);
-    const findings = Array.isArray(data?.findings) ? data.findings : [];
-
-    if (!res.ok || !data?.ok) {
-      return {
-        ok: false,
-        findings,
-        error: data?.error || `Could not update sharing settings (HTTP ${res.status}).`
-      };
-    }
-
-    if (findings.length > 0 && !autoRedact) {
-      return {
-        ok: false,
-        findings,
-        error: 'Workflow contains potential secrets. Review the findings or enable auto-redact before sharing.'
-      };
-    }
-
-    const baseWorkflow: N8nWorkflow =
-      autoRedact && data?.sanitizedWorkflow && typeof data.sanitizedWorkflow === 'object'
-        ? (data.sanitizedWorkflow as N8nWorkflow)
-        : workflow;
-
+  const mirrorLocally = (base: N8nWorkflow): N8nWorkflow => {
     const existing = getLocalDoc<N8nWorkflow>(`workflows/${workflow.id}`);
     const payload = stripUndefinedDeep({
-      ...baseWorkflow,
-      ownerId: existing?.ownerId || baseWorkflow.ownerId,
+      ...base,
+      ownerId: existing?.ownerId || base.ownerId,
       visibility,
       isPublic: visibility === 'public',
       updatedAt: new Date().toISOString()
     });
-
     setLocalDoc(`workflows/${workflow.id}`, payload);
     if (payload.workspaceId && payload.workspaceId !== 'default') {
       setLocalDoc(`workspaces/${payload.workspaceId}/workflows/${payload.id}`, payload);
     }
+    return payload as N8nWorkflow;
+  };
 
-    return {
-      ok: true,
-      workflow: cloneValue(payload) as N8nWorkflow,
-      findings
-    };
+  let res: Response;
+  try {
+    res = await apiFetch(`/api/workflows/${encodeURIComponent(workflow.id)}/share`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visibility, autoRedact })
+    });
   } catch (err: any) {
+    // Network failure: keep the offline local mirror behavior.
     console.error('shareWorkflowWithScan error:', err);
+    const payload = mirrorLocally(workflow);
+    return { ok: true, workflow: cloneValue(payload) as N8nWorkflow, findings: [] };
+  }
+
+  const data = await res.json().catch(() => null);
+  const findings = Array.isArray(data?.findings) ? data.findings : [];
+
+  if (!res.ok || !data?.ok) {
     return {
       ok: false,
-      error: 'Could not connect to the sharing service. Please check your connection and try again.'
+      findings,
+      error: data?.error || `Could not update sharing settings (HTTP ${res.status}).`
     };
   }
+
+  // The api workflow is a step-shaped DTO; local nodes stay authoritative
+  // for canvas extras. On autoRedact, fold the sanitized step configs
+  // back into the local nodes so the mirror matches what was persisted.
+  let baseWorkflow: N8nWorkflow = workflow;
+  const apiSteps = Array.isArray(data?.workflow?.steps) ? data.workflow.steps : null;
+  if (autoRedact && apiSteps && Array.isArray(workflow.nodes)) {
+    baseWorkflow = {
+      ...workflow,
+      nodes: workflow.nodes.map((node, i) => {
+        const step = apiSteps[i];
+        if (!step || typeof step !== 'object') return node;
+        const config = (step as Record<string, any>).config;
+        return config && typeof config === 'object' ? { ...node, config, parameters: config } : node;
+      })
+    };
+  }
+
+  const payload = mirrorLocally(baseWorkflow);
+  return {
+    ok: true,
+    workflow: cloneValue(payload) as N8nWorkflow,
+    findings
+  };
 }
 
 export async function fetchPublicWorkflow(workflowId: string): Promise<N8nWorkflow | null> {

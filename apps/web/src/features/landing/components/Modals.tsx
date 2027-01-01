@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { EXAMPLE_WORKFLOWS, type ExampleWorkflow } from '../data/workflows';
+import { apiFetch } from '@/shared/platform/apiClient';
 
 interface SearchModalProps {
   open: boolean;
@@ -38,7 +39,7 @@ export function SearchModal({ open, onClose, onSelectWorkflow }: SearchModalProp
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    fetch('/api/public/explore')
+    apiFetch('/api/public/explore')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelled || !data || !Array.isArray(data.workflows)) return;
