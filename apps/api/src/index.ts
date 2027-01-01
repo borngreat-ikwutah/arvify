@@ -18,6 +18,8 @@ import { createListingsRoutes, createPublicRoutes, createShareRoutes } from './l
 import { createWorkflowRoutes } from './workflows/routes';
 import { createWorkspaceRoutes } from './workspaces/routes';
 import { createAgentRoutes } from './agents/routes';
+import { createCollabRoutes, createInviteRoutes } from './collab/routes';
+import { createRecordsRoutes } from './records/routes';
 
 const app = new Hono<AppEnv>();
 
@@ -90,6 +92,9 @@ app.route('/api/public', createPublicRoutes());
 app.route('/api/workflows', createWorkflowRoutes());
 app.route('/api/workflows', createShareRoutes());
 app.route('/api/workspaces', createWorkspaceRoutes());
+app.route('/api/workspaces', createCollabRoutes());
+app.route('/api/invites', createInviteRoutes());
+app.route('/api/records', createRecordsRoutes());
 app.route('/api/agents', createAgentRoutes());
 
 app.notFound((c) => c.json({ ok: false, error: 'Not found.' }, 404));
