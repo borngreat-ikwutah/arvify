@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAiRateLimited } from '../src/server/gemini.server';
+import { isAiRateLimited } from '../src/shared/gemini';
 
 function requestWithIp(ip: string): Request {
   return new Request('http://localhost/api/copilot/chat', {
