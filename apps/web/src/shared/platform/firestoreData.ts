@@ -166,6 +166,30 @@ function subscribeLocal(prefix: string, isDoc: boolean, cb: () => void): () => v
   };
 }
 
+// --- API transport (PR3: workspaces/workflows on D1) ---------------------
+// The five functions below try the api first and mirror the returned
+// record into the local cache. On any api failure the original local
+// behavior runs unchanged from cache; nothing here throws beyond what
+// the original local code threw (these functions only ever warned).
+
+async function apiRequest(path: string, init: RequestInit): Promise<{ status: number; data: any }> {
+  const res = await apiFetch(path, init);
+  const data = await res.json().catch(() => null);
+  return { status: res.status, data };
+}
+
+function mergeApiWorkspaceOver(
+  base: ProjectWorkspace,
+  apiWorkspace: Record<string, any>
+): ProjectWorkspace {
+  const merged: Record<string, any> = stripUndefinedDeep({ ...base, ...apiWorkspace });
+  merged.isPublic = apiWorkspace.visibility === 'public';
+  if (merged.currentHeadCommit == null && base.currentHeadCommit) {
+    merged.currentHeadCommit = base.currentHeadCommit;
+  }
+  return merged as ProjectWorkspace;
+}
+
 // --- Workspaces ---------------------------------------------------------
 
 export async function bootstrapInitialUserData(_user: UserProfile) {
@@ -191,8 +215,11 @@ export async function persistWorkspace(workspace: ProjectWorkspace, userId: stri
     const license = (workspace.license || 'MIT').slice(0, 64);
     const readme = (workspace.readme || '').slice(0, 32000);
 
+    // Local action, exactly as before; applied only if the api call fails.
+    let localPayload: ProjectWorkspace | null = null;
+    let localPatch: Record<string, any> | null = null;
     if (!existing) {
-      setLocalDoc(`workspaces/${workspace.id}`, {
+      localPayload = {
         ...workspace,
         visibility: 'private',
         isPublic: false,
@@ -200,9 +227,9 @@ export async function persistWorkspace(workspace: ProjectWorkspace, userId: stri
         ownerId: effectiveOwnerId,
         readme,
         updatedAt: now
-      });
+      };
     } else if (callerRole === 'owner' || callerRole === 'maintainer') {
-      setLocalDoc(`workspaces/${workspace.id}`, {
+      localPayload = {
         ...workspace,
         visibility,
         isPublic: visibility === 'public',
@@ -210,7 +237,7 @@ export async function persistWorkspace(workspace: ProjectWorkspace, userId: stri
         ownerId: effectiveOwnerId,
         readme,
         updatedAt: now
-      });
+      };
     } else if (callerRole === 'write') {
       const patch: Record<string, any> = { updatedAt: now };
       if (workspace.currentHeadCommit !== undefined) patch.currentHeadCommit = workspace.currentHeadCommit;
@@ -220,9 +247,57 @@ export async function persistWorkspace(workspace: ProjectWorkspace, userId: stri
       if (workspace.agentIds !== undefined) patch.agentIds = workspace.agentIds;
       if (workspace.snippetIds !== undefined) patch.snippetIds = workspace.snippetIds;
       if (workspace.readme !== undefined) patch.readme = readme;
-      patchLocalDoc(`workspaces/${workspace.id}`, patch);
+      localPatch = patch;
     }
-    // No role: leave the stored record untouched (matches original no-write path).
+    // No role: localPayload/localPatch stay null (original no-write path).
+
+    let mirrored = false;
+    try {
+      const canSetVisibility = !existing || callerRole === 'owner' || callerRole === 'maintainer';
+      const body: Record<string, any> = {
+        id: workspace.id,
+        name: workspace.name,
+        description: workspace.description,
+        license,
+        readme,
+        defaultBranch: workspace.defaultBranch,
+        currentBranch: workspace.currentBranch,
+        currentHeadCommit: workspace.currentHeadCommit,
+        workflowIds: workspace.workflowIds,
+        agentIds: workspace.agentIds,
+        snippetIds: workspace.snippetIds
+      };
+      if (canSetVisibility) body.visibility = existing ? visibility : 'private';
+      let res = await apiRequest('/api/workspaces', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.status === 409) {
+        res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspace.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+      }
+      if ((res.status === 200 || res.status === 201) && res.data?.workspace) {
+        const base = localPayload ?? existing ?? workspace;
+        setLocalDoc(`workspaces/${workspace.id}`, mergeApiWorkspaceOver(base, res.data.workspace));
+        mirrored = true;
+      } else {
+        console.warn('persistWorkspace api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('persistWorkspace api warning:', err);
+    }
+
+    if (!mirrored) {
+      if (localPayload) {
+        setLocalDoc(`workspaces/${workspace.id}`, localPayload);
+      } else if (localPatch) {
+        patchLocalDoc(`workspaces/${workspace.id}`, localPatch);
+      }
+    }
   } catch (err) {
     console.warn('persistWorkspace warning:', err);
   }
@@ -232,6 +307,19 @@ export async function fetchRepositorySubcollections(
   workspace: ProjectWorkspace
 ): Promise<ProjectWorkspace> {
   const stored = getLocalDoc<ProjectWorkspace>(`workspaces/${workspace.id}`);
+  try {
+    const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspace.id)}`, { method: 'GET' });
+    if (res.status === 200 && res.data?.workspace) {
+      const merged = mergeApiWorkspaceOver(stored ?? workspace, res.data.workspace);
+      setLocalDoc(`workspaces/${workspace.id}`, merged);
+      return workspace.updatedAt && merged.updatedAt && workspace.updatedAt > merged.updatedAt
+        ? cloneValue(workspace)
+        : merged;
+    }
+    console.warn('fetchRepositorySubcollections api warning:', res.status, res.data?.error);
+  } catch (err) {
+    console.warn('fetchRepositorySubcollections api warning:', err);
+  }
   if (!stored) return cloneValue(workspace);
   // Prefer whichever copy is newer; the full object is stored whole, so
   // there is no subcollection hydration to do.
@@ -285,10 +373,64 @@ export async function persistWorkflow(workflow: N8nWorkflow, userId: string) {
       updatedAt: now
     });
 
-    setLocalDoc(`workflows/${workflow.id}`, payload);
+    let mirrored = false;
+    try {
+      const categories = ['notifications', 'lead_capture', 'customer_support', 'content', 'email', 'other'];
+      const body = {
+        id: workflow.id,
+        title: workflow.name,
+        name: workflow.name,
+        description: workflow.description,
+        category: categories.includes(String(workflow.category ?? '')) ? workflow.category : 'other',
+        tags: workflow.tags,
+        visibility: 'private',
+        workspaceId: workflow.workspaceId,
+        steps: (workflow.nodes ?? []).map((node, i) => ({
+          appId: node.appId || node.type || 'app',
+          actionId: node.actionId || node.id || 'action',
+          connectionId: node.connectionId ?? null,
+          config: node.config ?? node.parameters ?? {},
+          position: i
+        }))
+      };
+      let res = await apiRequest('/api/workflows', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.status === 409) {
+        res = await apiRequest(`/api/workflows/${encodeURIComponent(workflow.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+      }
+      if ((res.status === 200 || res.status === 201) && res.data?.workflow) {
+        // Local nodes stay authoritative (they carry canvas extras the
+        // api does not store); the api record wins on owner/timestamps.
+        const merged = stripUndefinedDeep({
+          ...payload,
+          ownerId: res.data.workflow.ownerId ?? payload.ownerId,
+          updatedAt: res.data.workflow.updatedAt ?? payload.updatedAt
+        });
+        setLocalDoc(`workflows/${workflow.id}`, merged);
+        if (workflow.workspaceId && workflow.workspaceId !== 'default') {
+          setLocalDoc(`workspaces/${workflow.workspaceId}/workflows/${workflow.id}`, merged);
+        }
+        mirrored = true;
+      } else {
+        console.warn('persistWorkflow api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('persistWorkflow api warning:', err);
+    }
 
-    if (workflow.workspaceId && workflow.workspaceId !== 'default') {
-      setLocalDoc(`workspaces/${workflow.workspaceId}/workflows/${workflow.id}`, payload);
+    if (!mirrored) {
+      setLocalDoc(`workflows/${workflow.id}`, payload);
+
+      if (workflow.workspaceId && workflow.workspaceId !== 'default') {
+        setLocalDoc(`workspaces/${workflow.workspaceId}/workflows/${workflow.id}`, payload);
+      }
     }
   } catch (err) {
     console.warn('persistWorkflow warning:', err);
@@ -298,6 +440,14 @@ export async function persistWorkflow(workflow: N8nWorkflow, userId: string) {
 export async function removeWorkflow(workflowId: string, userId: string) {
   void userId;
   try {
+    try {
+      const res = await apiRequest(`/api/workflows/${encodeURIComponent(workflowId)}`, { method: 'DELETE' });
+      if (res.status !== 200 && res.status !== 404) {
+        console.warn('removeWorkflow api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('removeWorkflow api warning:', err);
+    }
     deleteLocalDoc(`workflows/${workflowId}`);
   } catch (err) {
     console.warn('removeWorkflow warning:', err);
@@ -669,6 +819,26 @@ export async function acceptInvite(
 
 export async function fetchMemberWorkspaces(uid: string): Promise<ProjectWorkspace[]> {
   try {
+    // Api first: owned + server-member workspaces, mirrored into cache.
+    // Local members stay local until PR5, so local-only results are
+    // unioned in below rather than replaced.
+    const apiWorkspaces: ProjectWorkspace[] = [];
+    try {
+      const res = await apiRequest('/api/workspaces', { method: 'GET' });
+      if (res.status === 200 && Array.isArray(res.data?.workspaces)) {
+        for (const apiWorkspace of res.data.workspaces as Array<Record<string, any>>) {
+          const base = getLocalDoc<ProjectWorkspace>(`workspaces/${apiWorkspace.id}`) ?? (apiWorkspace as ProjectWorkspace);
+          const merged = mergeApiWorkspaceOver(base, apiWorkspace);
+          setLocalDoc(`workspaces/${merged.id}`, merged);
+          apiWorkspaces.push(merged);
+        }
+      } else {
+        console.warn('fetchMemberWorkspaces api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('fetchMemberWorkspaces api warning:', err);
+    }
+
     const workspaceIds = new Set<string>();
     for (const { path, value } of scanEntries()) {
       const match = /^workspaces\/([^/]+)\/members\/([^/]+)$/.exec(path);
@@ -683,7 +853,11 @@ export async function fetchMemberWorkspaces(uid: string): Promise<ProjectWorkspa
       })
     );
 
-    return fetched.filter((ws): ws is ProjectWorkspace => Boolean(ws));
+    const localOnly = fetched.filter(
+      (ws): ws is ProjectWorkspace =>
+        Boolean(ws) && !apiWorkspaces.some((apiWs) => apiWs.id === ws!.id)
+    );
+    return [...apiWorkspaces, ...localOnly];
   } catch (err) {
     console.warn('Non-blocking member workspace fetch warning:', err);
     return [];

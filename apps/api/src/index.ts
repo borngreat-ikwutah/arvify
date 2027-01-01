@@ -15,6 +15,7 @@ import { createIntegrationsRoutes } from './integrations/routes';
 import { createTemplateRoutes } from './templates/routes';
 import { createPublishRoutes } from './publish/routes';
 import { createWorkflowRoutes } from './workflows/routes';
+import { createWorkspaceRoutes } from './workspaces/routes';
 import { createAgentRoutes } from './agents/routes';
 
 const app = new Hono<AppEnv>();
@@ -84,6 +85,7 @@ app.route('/api/integrations', createIntegrationsRoutes());
 app.route('/api/templates', createTemplateRoutes());
 app.route('/api/publish', createPublishRoutes());
 app.route('/api/workflows', createWorkflowRoutes());
+app.route('/api/workspaces', createWorkspaceRoutes());
 app.route('/api/agents', createAgentRoutes());
 
 app.notFound((c) => c.json({ ok: false, error: 'Not found.' }, 404));
