@@ -6,6 +6,12 @@ import {
 } from '../shared/gemini';
 import { jsonResponse } from '../shared/http';
 import { getCaller } from '../auth';
+import { requireCaller, requireDb, dbOf } from '../auth/middleware';
+import type { AppEnv } from '../lib/env';
+import { HttpError } from '../lib/errors';
+import { parseBody } from '../lib/validate';
+import { createWorkflowService } from './service';
+import { createWorkflowSchema, updateWorkflowSchema } from './schemas';
 
 type TestNode = {
   id: string;
@@ -22,8 +28,8 @@ type NodeExecution = {
   output: Record<string, unknown>;
 };
 
-export function createWorkflowRoutes() {
-  const app = new Hono();
+function createWorkflowTestRunRoutes() {
+  const app = new Hono<AppEnv>();
   app.post('/test-run', async (c) => {
     const request = c.req.raw;
     const caller = await getCaller(request);
@@ -163,4 +169,79 @@ export function createWorkflowRoutes() {
     return jsonResponse({ ok: !hasFailed, executionRun });
   });
   return app;
+}
+
+function createWorkflowCrudRoutes() {
+  const routes = new Hono<AppEnv>();
+  routes.use(requireDb('Workflows'));
+
+  routes.get('/', requireCaller('Sign in to view your workflows.'), async (c) => {
+    const svc = createWorkflowService(dbOf(c));
+    try {
+      return c.json({ ok: true, workflows: await svc.listForUser(c.get('caller').uid) });
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      console.error(`[${c.get('requestId')}] workflows/list failed:`, err instanceof Error ? err.message : 'unknown error');
+      return c.json({ ok: false, error: 'Could not load your workflows. Please try again.' }, 500);
+    }
+  });
+
+  routes.post('/', requireCaller('Sign in to create a workflow.'), async (c) => {
+    const body = await parseBody(c, createWorkflowSchema);
+    const caller = c.get('caller');
+    const svc = createWorkflowService(dbOf(c));
+    try {
+      const workflow = await svc.createForUser(caller.uid, body, { displayName: caller.name, email: caller.email });
+      return c.json({ ok: true, workflow }, 201);
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      console.error(`[${c.get('requestId')}] workflows/create failed:`, err instanceof Error ? err.message : 'unknown error');
+      return c.json({ ok: false, error: 'Could not create this workflow. Please try again.' }, 500);
+    }
+  });
+
+  routes.get('/:id', requireCaller('Sign in to view this workflow.'), async (c) => {
+    const svc = createWorkflowService(dbOf(c));
+    try {
+      return c.json({ ok: true, workflow: await svc.getForUser(c.get('caller').uid, c.req.param('id')) });
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      console.error(`[${c.get('requestId')}] workflows/get failed:`, err instanceof Error ? err.message : 'unknown error');
+      return c.json({ ok: false, error: 'Could not load this workflow. Please try again.' }, 500);
+    }
+  });
+
+  routes.patch('/:id', requireCaller('Sign in to update this workflow.'), async (c) => {
+    const body = await parseBody(c, updateWorkflowSchema);
+    const svc = createWorkflowService(dbOf(c));
+    try {
+      return c.json({ ok: true, workflow: await svc.updateForUser(c.get('caller').uid, c.req.param('id'), body) });
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      console.error(`[${c.get('requestId')}] workflows/update failed:`, err instanceof Error ? err.message : 'unknown error');
+      return c.json({ ok: false, error: 'Could not update this workflow. Please try again.' }, 500);
+    }
+  });
+
+  routes.delete('/:id', requireCaller('Sign in to delete this workflow.'), async (c) => {
+    const svc = createWorkflowService(dbOf(c));
+    try {
+      await svc.deleteForUser(c.get('caller').uid, c.req.param('id'));
+      return c.json({ ok: true, deleted: true });
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      console.error(`[${c.get('requestId')}] workflows/delete failed:`, err instanceof Error ? err.message : 'unknown error');
+      return c.json({ ok: false, error: 'Could not delete this workflow. Please try again.' }, 500);
+    }
+  });
+
+  return routes;
+}
+
+/** CRUD (PR3) plus the PR1 test-run route, mounted at /api/workflows. */
+export function createWorkflowRoutes() {
+  const routes = new Hono<AppEnv>();
+  routes.route('/', createWorkflowTestRunRoutes());
+  routes.route('/', createWorkflowCrudRoutes());
+  return routes;
 }

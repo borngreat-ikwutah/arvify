@@ -14,6 +14,8 @@ EMAIL="smoke-$(date +%s)-$$@example.com"
 ADMIN_EMAIL="admin-$(date +%s)-$$@example.com"
 WL_EMAIL="waiter-$(date +%s)-$$@example.com"
 ADMIN_JAR="$(mktemp)"
+OTHER_EMAIL="other-$(date +%s)-$$@example.com"
+OTHER_JAR="$(mktemp)"
 PASS=0
 
 WRANGLER="./node_modules/.bin/wrangler"
@@ -23,7 +25,7 @@ HAD_DEV_VARS=0
 [ -f .dev.vars ] && HAD_DEV_VARS=1 && cp .dev.vars .dev.vars.smoke-backup
 cleanup() {
   [ -n "${SERVER_PID:-}" ] && kill "$SERVER_PID" 2>/dev/null
-  rm -f .dev.vars "$JAR" "$ADMIN_JAR"
+  rm -f .dev.vars "$JAR" "$ADMIN_JAR" "$OTHER_JAR"
   [ -n "${WORK_DIR:-}" ] && rm -rf "$WORK_DIR"
   [ "$HAD_DEV_VARS" = 1 ] && mv .dev.vars.smoke-backup .dev.vars
   return 0
@@ -142,6 +144,71 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/c
 expect_status "delete connection" 200 "$CODE"
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "${BASE}/api/connections/${CONN_ID}")
 expect_status "deleted connection 404" 404 "$CODE"
+
+# Workspaces + workflows persistence (PR3).
+CODE=$(curl -s -o "$WORK_DIR"/smoke-ws.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workspaces" -H 'content-type: application/json' -d '{"id":"smoke-ws-1","name":"Smoke Workspace","description":"created by smoke","visibility":"public"}')
+expect_status "create workspace forces private" 201 "$CODE"
+[ "$(jq -r .workspace.visibility "$WORK_DIR"/smoke-ws.json)" = "private" ] || fail "workspace visibility must be forced private on create"
+PASS=$((PASS + 1)); echo "PASS: create forces private visibility"
+WS_ID=$(jq -r .workspace.id "$WORK_DIR"/smoke-ws.json)
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-ws-get.json -w '%{http_code}' -b "$JAR" "${BASE}/api/workspaces/${WS_ID}")
+expect_status "read workspace back" 200 "$CODE"
+[ "$(jq -r .workspace.name "$WORK_DIR"/smoke-ws-get.json)" = "Smoke Workspace" ] || fail "workspace name mismatch on read-back"
+PASS=$((PASS + 1)); echo "PASS: workspace read-back name"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-ws-list.json -w '%{http_code}' -b "$JAR" "${BASE}/api/workspaces")
+expect_status "list workspaces" 200 "$CODE"
+jq -e --arg id "$WS_ID" '.workspaces[] | select(.id == $id)' "$WORK_DIR"/smoke-ws-list.json >/dev/null || fail "owner list missing new workspace"
+PASS=$((PASS + 1)); echo "PASS: owner list contains workspace"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-wf.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows" -H 'content-type: application/json' -d '{"id":"smoke-wf-1","title":"Smoke Flow","description":"two steps","steps":[{"appId":"gmail","actionId":"send_email","config":{"to":"a@example.com"}},{"appId":"slack","actionId":"post_message","position":5}]}')
+expect_status "create workflow with steps" 201 "$CODE"
+[ "$(jq '.workflow.steps | length' "$WORK_DIR"/smoke-wf.json)" = "2" ] || fail "workflow must have 2 steps"
+[ "$(jq -r '.workflow.steps[0].appId' "$WORK_DIR"/smoke-wf.json)" = "gmail" ] || fail "first step appId mismatch"
+[ "$(jq '.workflow.steps[1].position' "$WORK_DIR"/smoke-wf.json)" = "5" ] || fail "second step position must be 5"
+PASS=$((PASS + 1)); echo "PASS: workflow steps persisted in order"
+WF_ID=$(jq -r .workflow.id "$WORK_DIR"/smoke-wf.json)
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-wf-dup.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows" -H 'content-type: application/json' -d '{"title":"Dup Flow","steps":[{"appId":"a","actionId":"x","position":0},{"appId":"b","actionId":"y","position":0}]}')
+expect_status "duplicate step position rejected" 400 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-wf-reorder.json -w '%{http_code}' -b "$JAR" -X PATCH "${BASE}/api/workflows/${WF_ID}" -H 'content-type: application/json' -d '{"steps":[{"appId":"slack","actionId":"post_message","position":0},{"appId":"gmail","actionId":"send_email","position":1}]}')
+expect_status "reorder workflow steps" 200 "$CODE"
+CODE=$(curl -s -o "$WORK_DIR"/smoke-wf-get.json -w '%{http_code}' -b "$JAR" "${BASE}/api/workflows/${WF_ID}")
+expect_status "read workflow back" 200 "$CODE"
+[ "$(jq -r '.workflow.steps[0].appId' "$WORK_DIR"/smoke-wf-get.json)" = "slack" ] || fail "reordered first step must be slack"
+PASS=$((PASS + 1)); echo "PASS: workflow read-back after reorder"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -c "$OTHER_JAR" -X POST "${BASE}/api/auth/sign-up/email" -H 'content-type: application/json' -d "{\"email\":\"${OTHER_EMAIL}\",\"password\":\"password123\",\"name\":\"Smoke Other\"}")
+expect_status "second user sign-up" 200 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-other-ws.json -w '%{http_code}' -b "$OTHER_JAR" "${BASE}/api/workspaces")
+expect_status "second user lists workspaces" 200 "$CODE"
+jq -e --arg id "$WS_ID" 'any(.workspaces[]; .id == $id) | not' "$WORK_DIR"/smoke-other-ws.json >/dev/null || fail "private workspace leaked into second user's list"
+PASS=$((PASS + 1)); echo "PASS: private workspace hidden from second user"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$OTHER_JAR" -X PATCH "${BASE}/api/workspaces/${WS_ID}" -H 'content-type: application/json' -d '{"name":"Hijacked"}')
+expect_status "second user cannot mutate workspace" 403 "$CODE"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$OTHER_JAR" "${BASE}/api/workflows/${WF_ID}")
+expect_status "second user cannot read private workflow" 403 "$CODE"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$OTHER_JAR" -X DELETE "${BASE}/api/workflows/${WF_ID}")
+expect_status "second user cannot delete workflow" 403 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-ws-public.json -w '%{http_code}' -b "$JAR" -X PATCH "${BASE}/api/workspaces/${WS_ID}" -H 'content-type: application/json' -d '{"visibility":"public"}')
+expect_status "owner can change visibility" 200 "$CODE"
+[ "$(jq -r .workspace.visibility "$WORK_DIR"/smoke-ws-public.json)" = "public" ] || fail "owner visibility change must apply"
+PASS=$((PASS + 1)); echo "PASS: owner visibility change applies"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/workflows/${WF_ID}")
+expect_status "delete workflow" 200 "$CODE"
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "${BASE}/api/workflows/${WF_ID}")
+expect_status "deleted workflow 404" 404 "$CODE"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/workspaces/${WS_ID}")
+expect_status "delete workspace" 200 "$CODE"
 
 HDRS=$(curl -s -i -X OPTIONS "${BASE}/api/credits/balance" -H 'Origin: http://localhost:3000' -H 'Access-Control-Request-Method: GET' | tr -d '\r')
 echo "$HDRS" | grep -qi 'access-control-allow-origin: http://localhost:3000' || fail "CORS origin missing"
