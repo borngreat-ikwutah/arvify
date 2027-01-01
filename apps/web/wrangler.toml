@@ -9,8 +9,6 @@ compatibility_flags = ["nodejs_compat"]
 # for the arvify.space zone (custom domains create DNS records automatically).
 routes = [{ pattern = "arvify.space", custom_domain = true }]
 
-[vars]
-API_BASE_URL = "https://arvify-api.arvify.workers.dev"
 
 # Nitro cloudflare-module output loads its chunks as separate modules.
 # Without no_bundle, wrangler esbuild-bundles them and the Worker 500s.
