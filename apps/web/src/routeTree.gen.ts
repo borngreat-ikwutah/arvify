@@ -23,25 +23,6 @@ import { Route as SafeSharingRouteImport } from './routes/safe-sharing'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as WaitlistRouteImport } from './routes/waitlist'
-import { Route as ApiHealthRouteImport } from './routes/api/health'
-import { Route as ApiAgentsEvaluateRouteImport } from './routes/api/agents/evaluate'
-import { Route as ApiCopilotChatRouteImport } from './routes/api/copilot/chat'
-import { Route as ApiCopilotGenerateReadmeRouteImport } from './routes/api/copilot/generate-readme'
-import { Route as ApiCopilotReviewPrRouteImport } from './routes/api/copilot/review-pr'
-import { Route as ApiIntegrationsStatusRouteImport } from './routes/api/integrations/status'
-import { Route as ApiKnowledgeAskRouteImport } from './routes/api/knowledge/ask'
-import { Route as ApiKnowledgeRetrieveRouteImport } from './routes/api/knowledge/retrieve'
-import { Route as ApiPublishCheckRouteImport } from './routes/api/publish/check'
-import { Route as ApiTemplatesSanitizeRouteImport } from './routes/api/templates/sanitize'
-import { Route as ApiWorkflowsTestRunRouteImport } from './routes/api/workflows/test-run'
-import { Route as ApiIntegrationsDifyFetchAppsRouteImport } from './routes/api/integrations/dify/fetch-apps'
-import { Route as ApiIntegrationsDifyImportDslRouteImport } from './routes/api/integrations/dify/import-dsl'
-import { Route as ApiIntegrationsDifyRunWorkflowRouteImport } from './routes/api/integrations/dify/run-workflow'
-import { Route as ApiIntegrationsDifyTestConnectionRouteImport } from './routes/api/integrations/dify/test-connection'
-import { Route as ApiIntegrationsN8nDeployWorkflowRouteImport } from './routes/api/integrations/n8n/deploy-workflow'
-import { Route as ApiIntegrationsN8nExecuteWorkflowRouteImport } from './routes/api/integrations/n8n/execute-workflow'
-import { Route as ApiIntegrationsN8nFetchWorkflowsRouteImport } from './routes/api/integrations/n8n/fetch-workflows'
-import { Route as ApiIntegrationsN8nTestConnectionRouteImport } from './routes/api/integrations/n8n/test-connection'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -113,110 +94,6 @@ const WaitlistRoute = WaitlistRouteImport.update({
   path: '/waitlist',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiHealthRoute = ApiHealthRouteImport.update({
-  id: '/api/health',
-  path: '/api/health',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAgentsEvaluateRoute = ApiAgentsEvaluateRouteImport.update({
-  id: '/api/agents/evaluate',
-  path: '/api/agents/evaluate',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiCopilotChatRoute = ApiCopilotChatRouteImport.update({
-  id: '/api/copilot/chat',
-  path: '/api/copilot/chat',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiCopilotGenerateReadmeRoute =
-  ApiCopilotGenerateReadmeRouteImport.update({
-    id: '/api/copilot/generate-readme',
-    path: '/api/copilot/generate-readme',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiCopilotReviewPrRoute = ApiCopilotReviewPrRouteImport.update({
-  id: '/api/copilot/review-pr',
-  path: '/api/copilot/review-pr',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiIntegrationsStatusRoute = ApiIntegrationsStatusRouteImport.update({
-  id: '/api/integrations/status',
-  path: '/api/integrations/status',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiKnowledgeAskRoute = ApiKnowledgeAskRouteImport.update({
-  id: '/api/knowledge/ask',
-  path: '/api/knowledge/ask',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiKnowledgeRetrieveRoute = ApiKnowledgeRetrieveRouteImport.update({
-  id: '/api/knowledge/retrieve',
-  path: '/api/knowledge/retrieve',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPublishCheckRoute = ApiPublishCheckRouteImport.update({
-  id: '/api/publish/check',
-  path: '/api/publish/check',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiTemplatesSanitizeRoute = ApiTemplatesSanitizeRouteImport.update({
-  id: '/api/templates/sanitize',
-  path: '/api/templates/sanitize',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWorkflowsTestRunRoute = ApiWorkflowsTestRunRouteImport.update({
-  id: '/api/workflows/test-run',
-  path: '/api/workflows/test-run',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiIntegrationsDifyFetchAppsRoute =
-  ApiIntegrationsDifyFetchAppsRouteImport.update({
-    id: '/api/integrations/dify/fetch-apps',
-    path: '/api/integrations/dify/fetch-apps',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsDifyImportDslRoute =
-  ApiIntegrationsDifyImportDslRouteImport.update({
-    id: '/api/integrations/dify/import-dsl',
-    path: '/api/integrations/dify/import-dsl',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsDifyRunWorkflowRoute =
-  ApiIntegrationsDifyRunWorkflowRouteImport.update({
-    id: '/api/integrations/dify/run-workflow',
-    path: '/api/integrations/dify/run-workflow',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsDifyTestConnectionRoute =
-  ApiIntegrationsDifyTestConnectionRouteImport.update({
-    id: '/api/integrations/dify/test-connection',
-    path: '/api/integrations/dify/test-connection',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsN8nDeployWorkflowRoute =
-  ApiIntegrationsN8nDeployWorkflowRouteImport.update({
-    id: '/api/integrations/n8n/deploy-workflow',
-    path: '/api/integrations/n8n/deploy-workflow',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsN8nExecuteWorkflowRoute =
-  ApiIntegrationsN8nExecuteWorkflowRouteImport.update({
-    id: '/api/integrations/n8n/execute-workflow',
-    path: '/api/integrations/n8n/execute-workflow',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsN8nFetchWorkflowsRoute =
-  ApiIntegrationsN8nFetchWorkflowsRouteImport.update({
-    id: '/api/integrations/n8n/fetch-workflows',
-    path: '/api/integrations/n8n/fetch-workflows',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiIntegrationsN8nTestConnectionRoute =
-  ApiIntegrationsN8nTestConnectionRouteImport.update({
-    id: '/api/integrations/n8n/test-connection',
-    path: '/api/integrations/n8n/test-connection',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -233,25 +110,6 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/waitlist': typeof WaitlistRoute
-  '/api/health': typeof ApiHealthRoute
-  '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
-  '/api/copilot/chat': typeof ApiCopilotChatRoute
-  '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
-  '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
-  '/api/integrations/status': typeof ApiIntegrationsStatusRoute
-  '/api/knowledge/ask': typeof ApiKnowledgeAskRoute
-  '/api/knowledge/retrieve': typeof ApiKnowledgeRetrieveRoute
-  '/api/publish/check': typeof ApiPublishCheckRoute
-  '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
-  '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
-  '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
-  '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
-  '/api/integrations/dify/run-workflow': typeof ApiIntegrationsDifyRunWorkflowRoute
-  '/api/integrations/dify/test-connection': typeof ApiIntegrationsDifyTestConnectionRoute
-  '/api/integrations/n8n/deploy-workflow': typeof ApiIntegrationsN8nDeployWorkflowRoute
-  '/api/integrations/n8n/execute-workflow': typeof ApiIntegrationsN8nExecuteWorkflowRoute
-  '/api/integrations/n8n/fetch-workflows': typeof ApiIntegrationsN8nFetchWorkflowsRoute
-  '/api/integrations/n8n/test-connection': typeof ApiIntegrationsN8nTestConnectionRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -268,25 +126,6 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/waitlist': typeof WaitlistRoute
-  '/api/health': typeof ApiHealthRoute
-  '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
-  '/api/copilot/chat': typeof ApiCopilotChatRoute
-  '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
-  '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
-  '/api/integrations/status': typeof ApiIntegrationsStatusRoute
-  '/api/knowledge/ask': typeof ApiKnowledgeAskRoute
-  '/api/knowledge/retrieve': typeof ApiKnowledgeRetrieveRoute
-  '/api/publish/check': typeof ApiPublishCheckRoute
-  '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
-  '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
-  '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
-  '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
-  '/api/integrations/dify/run-workflow': typeof ApiIntegrationsDifyRunWorkflowRoute
-  '/api/integrations/dify/test-connection': typeof ApiIntegrationsDifyTestConnectionRoute
-  '/api/integrations/n8n/deploy-workflow': typeof ApiIntegrationsN8nDeployWorkflowRoute
-  '/api/integrations/n8n/execute-workflow': typeof ApiIntegrationsN8nExecuteWorkflowRoute
-  '/api/integrations/n8n/fetch-workflows': typeof ApiIntegrationsN8nFetchWorkflowsRoute
-  '/api/integrations/n8n/test-connection': typeof ApiIntegrationsN8nTestConnectionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -304,25 +143,6 @@ export interface FileRoutesById {
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/waitlist': typeof WaitlistRoute
-  '/api/health': typeof ApiHealthRoute
-  '/api/agents/evaluate': typeof ApiAgentsEvaluateRoute
-  '/api/copilot/chat': typeof ApiCopilotChatRoute
-  '/api/copilot/generate-readme': typeof ApiCopilotGenerateReadmeRoute
-  '/api/copilot/review-pr': typeof ApiCopilotReviewPrRoute
-  '/api/integrations/status': typeof ApiIntegrationsStatusRoute
-  '/api/knowledge/ask': typeof ApiKnowledgeAskRoute
-  '/api/knowledge/retrieve': typeof ApiKnowledgeRetrieveRoute
-  '/api/publish/check': typeof ApiPublishCheckRoute
-  '/api/templates/sanitize': typeof ApiTemplatesSanitizeRoute
-  '/api/workflows/test-run': typeof ApiWorkflowsTestRunRoute
-  '/api/integrations/dify/fetch-apps': typeof ApiIntegrationsDifyFetchAppsRoute
-  '/api/integrations/dify/import-dsl': typeof ApiIntegrationsDifyImportDslRoute
-  '/api/integrations/dify/run-workflow': typeof ApiIntegrationsDifyRunWorkflowRoute
-  '/api/integrations/dify/test-connection': typeof ApiIntegrationsDifyTestConnectionRoute
-  '/api/integrations/n8n/deploy-workflow': typeof ApiIntegrationsN8nDeployWorkflowRoute
-  '/api/integrations/n8n/execute-workflow': typeof ApiIntegrationsN8nExecuteWorkflowRoute
-  '/api/integrations/n8n/fetch-workflows': typeof ApiIntegrationsN8nFetchWorkflowsRoute
-  '/api/integrations/n8n/test-connection': typeof ApiIntegrationsN8nTestConnectionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -341,25 +161,6 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/waitlist'
-    | '/api/health'
-    | '/api/agents/evaluate'
-    | '/api/copilot/chat'
-    | '/api/copilot/generate-readme'
-    | '/api/copilot/review-pr'
-    | '/api/integrations/status'
-    | '/api/knowledge/ask'
-    | '/api/knowledge/retrieve'
-    | '/api/publish/check'
-    | '/api/templates/sanitize'
-    | '/api/workflows/test-run'
-    | '/api/integrations/dify/fetch-apps'
-    | '/api/integrations/dify/import-dsl'
-    | '/api/integrations/dify/run-workflow'
-    | '/api/integrations/dify/test-connection'
-    | '/api/integrations/n8n/deploy-workflow'
-    | '/api/integrations/n8n/execute-workflow'
-    | '/api/integrations/n8n/fetch-workflows'
-    | '/api/integrations/n8n/test-connection'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -376,25 +177,6 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/waitlist'
-    | '/api/health'
-    | '/api/agents/evaluate'
-    | '/api/copilot/chat'
-    | '/api/copilot/generate-readme'
-    | '/api/copilot/review-pr'
-    | '/api/integrations/status'
-    | '/api/knowledge/ask'
-    | '/api/knowledge/retrieve'
-    | '/api/publish/check'
-    | '/api/templates/sanitize'
-    | '/api/workflows/test-run'
-    | '/api/integrations/dify/fetch-apps'
-    | '/api/integrations/dify/import-dsl'
-    | '/api/integrations/dify/run-workflow'
-    | '/api/integrations/dify/test-connection'
-    | '/api/integrations/n8n/deploy-workflow'
-    | '/api/integrations/n8n/execute-workflow'
-    | '/api/integrations/n8n/fetch-workflows'
-    | '/api/integrations/n8n/test-connection'
   id:
     | '__root__'
     | '/'
@@ -411,25 +193,6 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/waitlist'
-    | '/api/health'
-    | '/api/agents/evaluate'
-    | '/api/copilot/chat'
-    | '/api/copilot/generate-readme'
-    | '/api/copilot/review-pr'
-    | '/api/integrations/status'
-    | '/api/knowledge/ask'
-    | '/api/knowledge/retrieve'
-    | '/api/publish/check'
-    | '/api/templates/sanitize'
-    | '/api/workflows/test-run'
-    | '/api/integrations/dify/fetch-apps'
-    | '/api/integrations/dify/import-dsl'
-    | '/api/integrations/dify/run-workflow'
-    | '/api/integrations/dify/test-connection'
-    | '/api/integrations/n8n/deploy-workflow'
-    | '/api/integrations/n8n/execute-workflow'
-    | '/api/integrations/n8n/fetch-workflows'
-    | '/api/integrations/n8n/test-connection'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -447,25 +210,6 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   WaitlistRoute: typeof WaitlistRoute
-  ApiHealthRoute: typeof ApiHealthRoute
-  ApiAgentsEvaluateRoute: typeof ApiAgentsEvaluateRoute
-  ApiCopilotChatRoute: typeof ApiCopilotChatRoute
-  ApiCopilotGenerateReadmeRoute: typeof ApiCopilotGenerateReadmeRoute
-  ApiCopilotReviewPrRoute: typeof ApiCopilotReviewPrRoute
-  ApiIntegrationsStatusRoute: typeof ApiIntegrationsStatusRoute
-  ApiKnowledgeAskRoute: typeof ApiKnowledgeAskRoute
-  ApiKnowledgeRetrieveRoute: typeof ApiKnowledgeRetrieveRoute
-  ApiPublishCheckRoute: typeof ApiPublishCheckRoute
-  ApiTemplatesSanitizeRoute: typeof ApiTemplatesSanitizeRoute
-  ApiWorkflowsTestRunRoute: typeof ApiWorkflowsTestRunRoute
-  ApiIntegrationsDifyFetchAppsRoute: typeof ApiIntegrationsDifyFetchAppsRoute
-  ApiIntegrationsDifyImportDslRoute: typeof ApiIntegrationsDifyImportDslRoute
-  ApiIntegrationsDifyRunWorkflowRoute: typeof ApiIntegrationsDifyRunWorkflowRoute
-  ApiIntegrationsDifyTestConnectionRoute: typeof ApiIntegrationsDifyTestConnectionRoute
-  ApiIntegrationsN8nDeployWorkflowRoute: typeof ApiIntegrationsN8nDeployWorkflowRoute
-  ApiIntegrationsN8nExecuteWorkflowRoute: typeof ApiIntegrationsN8nExecuteWorkflowRoute
-  ApiIntegrationsN8nFetchWorkflowsRoute: typeof ApiIntegrationsN8nFetchWorkflowsRoute
-  ApiIntegrationsN8nTestConnectionRoute: typeof ApiIntegrationsN8nTestConnectionRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -568,139 +312,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WaitlistRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/health': {
-      id: '/api/health'
-      path: '/api/health'
-      fullPath: '/api/health'
-      preLoaderRoute: typeof ApiHealthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/agents/evaluate': {
-      id: '/api/agents/evaluate'
-      path: '/api/agents/evaluate'
-      fullPath: '/api/agents/evaluate'
-      preLoaderRoute: typeof ApiAgentsEvaluateRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/copilot/chat': {
-      id: '/api/copilot/chat'
-      path: '/api/copilot/chat'
-      fullPath: '/api/copilot/chat'
-      preLoaderRoute: typeof ApiCopilotChatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/copilot/generate-readme': {
-      id: '/api/copilot/generate-readme'
-      path: '/api/copilot/generate-readme'
-      fullPath: '/api/copilot/generate-readme'
-      preLoaderRoute: typeof ApiCopilotGenerateReadmeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/copilot/review-pr': {
-      id: '/api/copilot/review-pr'
-      path: '/api/copilot/review-pr'
-      fullPath: '/api/copilot/review-pr'
-      preLoaderRoute: typeof ApiCopilotReviewPrRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/status': {
-      id: '/api/integrations/status'
-      path: '/api/integrations/status'
-      fullPath: '/api/integrations/status'
-      preLoaderRoute: typeof ApiIntegrationsStatusRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/knowledge/ask': {
-      id: '/api/knowledge/ask'
-      path: '/api/knowledge/ask'
-      fullPath: '/api/knowledge/ask'
-      preLoaderRoute: typeof ApiKnowledgeAskRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/knowledge/retrieve': {
-      id: '/api/knowledge/retrieve'
-      path: '/api/knowledge/retrieve'
-      fullPath: '/api/knowledge/retrieve'
-      preLoaderRoute: typeof ApiKnowledgeRetrieveRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/publish/check': {
-      id: '/api/publish/check'
-      path: '/api/publish/check'
-      fullPath: '/api/publish/check'
-      preLoaderRoute: typeof ApiPublishCheckRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/templates/sanitize': {
-      id: '/api/templates/sanitize'
-      path: '/api/templates/sanitize'
-      fullPath: '/api/templates/sanitize'
-      preLoaderRoute: typeof ApiTemplatesSanitizeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workflows/test-run': {
-      id: '/api/workflows/test-run'
-      path: '/api/workflows/test-run'
-      fullPath: '/api/workflows/test-run'
-      preLoaderRoute: typeof ApiWorkflowsTestRunRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/dify/fetch-apps': {
-      id: '/api/integrations/dify/fetch-apps'
-      path: '/api/integrations/dify/fetch-apps'
-      fullPath: '/api/integrations/dify/fetch-apps'
-      preLoaderRoute: typeof ApiIntegrationsDifyFetchAppsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/dify/import-dsl': {
-      id: '/api/integrations/dify/import-dsl'
-      path: '/api/integrations/dify/import-dsl'
-      fullPath: '/api/integrations/dify/import-dsl'
-      preLoaderRoute: typeof ApiIntegrationsDifyImportDslRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/dify/run-workflow': {
-      id: '/api/integrations/dify/run-workflow'
-      path: '/api/integrations/dify/run-workflow'
-      fullPath: '/api/integrations/dify/run-workflow'
-      preLoaderRoute: typeof ApiIntegrationsDifyRunWorkflowRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/dify/test-connection': {
-      id: '/api/integrations/dify/test-connection'
-      path: '/api/integrations/dify/test-connection'
-      fullPath: '/api/integrations/dify/test-connection'
-      preLoaderRoute: typeof ApiIntegrationsDifyTestConnectionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/n8n/deploy-workflow': {
-      id: '/api/integrations/n8n/deploy-workflow'
-      path: '/api/integrations/n8n/deploy-workflow'
-      fullPath: '/api/integrations/n8n/deploy-workflow'
-      preLoaderRoute: typeof ApiIntegrationsN8nDeployWorkflowRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/n8n/execute-workflow': {
-      id: '/api/integrations/n8n/execute-workflow'
-      path: '/api/integrations/n8n/execute-workflow'
-      fullPath: '/api/integrations/n8n/execute-workflow'
-      preLoaderRoute: typeof ApiIntegrationsN8nExecuteWorkflowRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/n8n/fetch-workflows': {
-      id: '/api/integrations/n8n/fetch-workflows'
-      path: '/api/integrations/n8n/fetch-workflows'
-      fullPath: '/api/integrations/n8n/fetch-workflows'
-      preLoaderRoute: typeof ApiIntegrationsN8nFetchWorkflowsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/integrations/n8n/test-connection': {
-      id: '/api/integrations/n8n/test-connection'
-      path: '/api/integrations/n8n/test-connection'
-      fullPath: '/api/integrations/n8n/test-connection'
-      preLoaderRoute: typeof ApiIntegrationsN8nTestConnectionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -719,27 +330,6 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   WaitlistRoute: WaitlistRoute,
-  ApiHealthRoute: ApiHealthRoute,
-  ApiAgentsEvaluateRoute: ApiAgentsEvaluateRoute,
-  ApiCopilotChatRoute: ApiCopilotChatRoute,
-  ApiCopilotGenerateReadmeRoute: ApiCopilotGenerateReadmeRoute,
-  ApiCopilotReviewPrRoute: ApiCopilotReviewPrRoute,
-  ApiIntegrationsStatusRoute: ApiIntegrationsStatusRoute,
-  ApiKnowledgeAskRoute: ApiKnowledgeAskRoute,
-  ApiKnowledgeRetrieveRoute: ApiKnowledgeRetrieveRoute,
-  ApiPublishCheckRoute: ApiPublishCheckRoute,
-  ApiTemplatesSanitizeRoute: ApiTemplatesSanitizeRoute,
-  ApiWorkflowsTestRunRoute: ApiWorkflowsTestRunRoute,
-  ApiIntegrationsDifyFetchAppsRoute: ApiIntegrationsDifyFetchAppsRoute,
-  ApiIntegrationsDifyImportDslRoute: ApiIntegrationsDifyImportDslRoute,
-  ApiIntegrationsDifyRunWorkflowRoute: ApiIntegrationsDifyRunWorkflowRoute,
-  ApiIntegrationsDifyTestConnectionRoute:
-    ApiIntegrationsDifyTestConnectionRoute,
-  ApiIntegrationsN8nDeployWorkflowRoute: ApiIntegrationsN8nDeployWorkflowRoute,
-  ApiIntegrationsN8nExecuteWorkflowRoute:
-    ApiIntegrationsN8nExecuteWorkflowRoute,
-  ApiIntegrationsN8nFetchWorkflowsRoute: ApiIntegrationsN8nFetchWorkflowsRoute,
-  ApiIntegrationsN8nTestConnectionRoute: ApiIntegrationsN8nTestConnectionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
