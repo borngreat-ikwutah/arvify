@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './features/auth/AuthContext';
+import { apiFetch } from './shared/platform/apiClient';
 import { AuthModal } from './features/auth/AuthModal';
 import {
   bootstrapInitialUserData,
@@ -568,7 +569,7 @@ function DevMatrixApp() {
       if (pubWss.length > 0) setPublicExploreWorkspaces(pubWss);
     });
 
-    fetch('/api/integrations/status')
+    apiFetch('/api/integrations/status')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.platforms?.gemini) {

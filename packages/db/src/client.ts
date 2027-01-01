@@ -36,11 +36,15 @@ export type Database = DrizzleD1Database<typeof schema>;
  * Ensure a `users` row exists for an owner id so FK-bound rows (credits,
  * connections) can be inserted. Idempotent via onConflictDoNothing.
  */
+export function createDb(database: D1Database): DrizzleD1Database<typeof schema> {
+  return drizzle(database, { schema });
+}
+
 export async function ensureDbUser(
   userId: string,
   profile?: { displayName?: string; email?: string },
+  db: DrizzleD1Database<typeof schema> = getDb(),
 ): Promise<void> {
-  const db = getDb();
   await db
     .insert(schema.users)
     .values({

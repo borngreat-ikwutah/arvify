@@ -1,4 +1,5 @@
 import { authClient } from './apiAuth';
+import { API_BASE_URL } from '@/shared/platform/apiClient';
 
 /**
  * Attach the Better Auth bearer token. Web server routes verify it by
@@ -14,5 +15,6 @@ export async function authedFetch(input: string, init: RequestInit = {}): Promis
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${token}`);
   if (!headers.has('content-type')) headers.set('content-type', 'application/json');
-  return fetch(input, { ...init, headers });
+  const url = input.startsWith('/api/') ? `${API_BASE_URL}${input}` : input;
+  return fetch(url, { ...init, headers });
 }

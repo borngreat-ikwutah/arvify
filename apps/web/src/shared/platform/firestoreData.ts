@@ -25,6 +25,7 @@ import {
   WorkspacePresence,
   WorkspaceActivityItem
 } from '@/shared/types/index';
+import { apiFetch } from './apiClient';
 
 function stripUndefinedDeep<T>(val: T): T {
   if (Array.isArray(val)) {
@@ -719,7 +720,7 @@ export async function shareWorkflowWithScan(
   error?: string;
 }> {
   try {
-    const res = await fetch('/api/templates/sanitize', {
+    const res = await apiFetch('/api/templates/sanitize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workflow, visibility, autoRedact })
