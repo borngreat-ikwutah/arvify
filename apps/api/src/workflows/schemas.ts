@@ -77,9 +77,7 @@ export const createWorkflowSchema = z
     // Accepted for compatibility; create forces draft/private (PR4 owns publish).
     status: workflowStatusSchema.optional(),
     visibility: z.enum(['private', 'unlisted', 'public']).optional(),
-    // Accepted for compatibility; the workflows table has no workspace
-    // column yet, so this is not persisted (owner-scoped for now).
-    workspaceId: z.string().trim().max(128).optional(),
+    workspaceId: z.string().trim().max(128).nullable().optional(),
     ...stepsField
   })
   .transform((v) => ({
@@ -104,7 +102,7 @@ export const updateWorkflowSchema = z
     tags: z.array(z.string().trim().max(64)).max(20).optional(),
     status: workflowStatusSchema.optional(),
     visibility: z.enum(['private', 'unlisted', 'public']).optional(),
-    workspaceId: z.string().trim().max(128).optional(),
+    workspaceId: z.string().trim().max(128).nullable().optional(),
     ...stepsField
   })
   .transform((v) => ({

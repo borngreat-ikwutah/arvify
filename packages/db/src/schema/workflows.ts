@@ -9,6 +9,7 @@ import {
 import { users } from './users';
 
 export const workflowStatusEnum = (column: string) => text(column, { enum: ['draft', 'published'] } as const);
+export const workflowVisibilityEnum = (column: string) => text(column, { enum: ['private', 'unlisted', 'public'] } as const);
 export const listingStatusEnum = (column: string) => text(column, { enum: ['published', 'unpublished'] } as const);
 export const listingCategoryEnum = (column: string) => text(column, { enum: [
   'notifications',
@@ -31,6 +32,8 @@ export const workflows = sqliteTable(
     description: text('description').notNull().default(''),
     category: listingCategoryEnum('category').notNull().default('other'),
     tags: text('tags', { mode: 'json' }).notNull().default([]),
+    workspaceId: text('workspace_id'),
+    visibility: workflowVisibilityEnum('visibility').notNull().default('private'),
     status: workflowStatusEnum('status').notNull().default('draft'),
     sourceListingId: text('source_listing_id'),
     publishedListingId: text('published_listing_id'),
@@ -42,7 +45,11 @@ export const workflows = sqliteTable(
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`)
   },
-  (table) => [index('workflows_owner_id_idx').on(table.ownerId)]
+  (table) => [
+    index('workflows_owner_id_idx').on(table.ownerId),
+    index('workflows_workspace_id_idx').on(table.workspaceId),
+    index('workflows_visibility_idx').on(table.visibility)
+  ]
 );
 
 /**

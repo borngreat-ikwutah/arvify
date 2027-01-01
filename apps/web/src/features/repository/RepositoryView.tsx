@@ -863,7 +863,34 @@ export const RepositoryView: React.FC<RepositoryViewProps> = ({
     setPublishError(null);
     try {
       await onSaveWorkspace(activeWorkspace);
-      setPublishError('Publishing is not available yet. It moves to the api in a later phase.');
+
+      const res = await authedFetch('/api/publish', {
+        method: 'POST',
+        body: JSON.stringify({
+          workspaceId: activeWorkspace.id,
+          visibility: publishTargetVisibility,
+          branch: currentBranch
+        })
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        if (res.status === 422 && Array.isArray(data?.findings)) {
+          setPublishCheckResult({ ok: false, findings: data.findings });
+        }
+        setPublishError(data?.error || `Publish blocked (HTTP ${res.status}).`);
+        return;
+      }
+
+      const nextVisibility: 'public' | 'unlisted' = data.visibility === 'unlisted' ? 'unlisted' : 'public';
+      await onSaveWorkspace({
+        ...activeWorkspace,
+        visibility: nextVisibility,
+        isPublic: nextVisibility === 'public',
+        updatedAt: new Date().toISOString()
+      });
+
+      setPublishSuccessUrl(`${window.location.origin}/?workspace=${encodeURIComponent(activeWorkspace.id)}`);
     } catch (err: any) {
       setPublishError(err?.message || 'Failed to publish repository.');
     } finally {

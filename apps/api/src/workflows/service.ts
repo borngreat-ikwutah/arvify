@@ -2,6 +2,7 @@ import type { Database } from '@arvify/db/client';
 import { HttpError, validationError } from '../lib/errors';
 import {
   createWorkflowRepository,
+  normalizeWorkspaceId,
   type UpdateWorkflowInput,
   type WorkflowDto,
   type WorkflowRepository
@@ -9,11 +10,12 @@ import {
 import type { CreateWorkflowBody, UpdateWorkflowBody, WorkflowStepInput } from './schemas';
 
 /**
- * Workflow authorization (PR3). The workflows table is owner-scoped
- * (no workspace/visibility columns yet), so the owner reads and mutates;
- * everyone else gets 403 on existing rows. Create forces draft status
- * and private visibility — publishing/sharing is PR4. Steps are ordered
- * by unique position per workflow.
+ * Workflow authorization. CRUD stays owner-scoped: the owner reads and
+ * mutates; everyone else gets 403 on existing rows (public/unlisted
+ * reads go through the sanitized public routes in the listings module).
+ * Create forces draft status and private visibility — publishing and
+ * sharing (the only ways to raise visibility) live in PR4. Steps are
+ * ordered by unique position per workflow.
  */
 
 export type { WorkflowDto };
@@ -70,13 +72,12 @@ export function createWorkflowService(db: Database): WorkflowService {
     if (input.id && (await repo.getById(input.id))) {
       throw new HttpError(409, 'Workflow already exists.');
     }
-    if (input.visibility && input.visibility !== 'private') {
-      throw new HttpError(403, 'Workflows are private until publishing lands.');
-    }
+    // Visibility is deliberately not passed on: create forces private.
     return repo.createForUser(
       userId,
       {
         id: input.id,
+        workspaceId: normalizeWorkspaceId(input.workspaceId),
         title: input.title ?? '',
         description: input.description,
         category: input.category,
@@ -88,12 +89,16 @@ export function createWorkflowService(db: Database): WorkflowService {
   }
 
   async function updateForUser(userId: string, id: string, patch: UpdateWorkflowBody): Promise<WorkflowDto> {
-    await getOwned(userId, id);
-    if (patch.visibility && patch.visibility !== 'private') {
+    const current = await getOwned(userId, id);
+    // Raising visibility is publish/share-only (scanned, maintainer-gated).
+    // Downgrading to private, or re-asserting the current value, is safe here.
+    if (patch.visibility && patch.visibility !== current.visibility && patch.visibility !== 'private') {
       throw new HttpError(403, 'Workflow visibility changes require publishing (owner or maintainer).');
     }
     if (patch.steps) assertUniquePositions(patch.steps);
     const dbPatch: UpdateWorkflowInput = {};
+    if (patch.workspaceId !== undefined) dbPatch.workspaceId = normalizeWorkspaceId(patch.workspaceId);
+    if (patch.visibility !== undefined) dbPatch.visibility = patch.visibility;
     if (patch.title !== undefined) dbPatch.title = patch.title;
     if (patch.description !== undefined) dbPatch.description = patch.description;
     if (patch.category !== undefined) dbPatch.category = patch.category;

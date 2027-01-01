@@ -14,6 +14,7 @@ import { createKnowledgeRoutes } from './knowledge/routes';
 import { createIntegrationsRoutes } from './integrations/routes';
 import { createTemplateRoutes } from './templates/routes';
 import { createPublishRoutes } from './publish/routes';
+import { createListingsRoutes, createPublicRoutes, createShareRoutes } from './listings/routes';
 import { createWorkflowRoutes } from './workflows/routes';
 import { createWorkspaceRoutes } from './workspaces/routes';
 import { createAgentRoutes } from './agents/routes';
@@ -84,7 +85,10 @@ app.route('/api/knowledge', createKnowledgeRoutes());
 app.route('/api/integrations', createIntegrationsRoutes());
 app.route('/api/templates', createTemplateRoutes());
 app.route('/api/publish', createPublishRoutes());
+app.route('/api/publish', createListingsRoutes());
+app.route('/api/public', createPublicRoutes());
 app.route('/api/workflows', createWorkflowRoutes());
+app.route('/api/workflows', createShareRoutes());
 app.route('/api/workspaces', createWorkspaceRoutes());
 app.route('/api/agents', createAgentRoutes());
 
