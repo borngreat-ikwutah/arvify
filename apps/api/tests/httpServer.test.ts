@@ -5,7 +5,7 @@ import {
   isBlockedUrl,
   isPlaceholderServerKey,
   isRateLimited,
-} from '../src/server/http.server';
+} from '../src/shared/http';
 
 const blockedUrls = [
   // localhost (incl. subdomains and trailing dot)

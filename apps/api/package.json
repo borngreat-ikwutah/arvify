@@ -8,7 +8,7 @@
     "start": "bun src/index.ts",
     "build": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/credits.test.ts tests/connectionsCrypto.test.ts tests/dbSchema.test.ts && bash scripts/smoke-test.sh",
+    "test": "tsx --test tests/credits.test.ts tests/connectionsCrypto.test.ts tests/dbSchema.test.ts tests/httpServer.test.ts tests/secretScanner.test.ts tests/aiRateLimit.test.ts && bash scripts/smoke-test.sh",
     "deploy": "wrangler deploy",
     "dev:cf": "wrangler dev"
   },

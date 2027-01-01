@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scanContent, redactContent } from '../src/server/secretScanner';
+import { scanContent, redactContent } from '../src/shared/scanner';
 
 test('flags private IPs in non-JSON text with range boundaries', () => {
   const flagged = scanContent('call http://192.168.1.50:5678/hook');
