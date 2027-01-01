@@ -5,3 +5,5 @@ export * from './workflows';
 export * from './connections';
 export * from './runs';
 export * from './workspaces';
+export * from './records';
+export * from './collab';

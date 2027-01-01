@@ -166,11 +166,13 @@ function subscribeLocal(prefix: string, isDoc: boolean, cb: () => void): () => v
   };
 }
 
-// --- API transport (PR3: workspaces/workflows on D1) ---------------------
-// The five functions below try the api first and mirror the returned
-// record into the local cache. On any api failure the original local
-// behavior runs unchanged from cache; nothing here throws beyond what
-// the original local code threw (these functions only ever warned).
+// --- API transport (PR3 workspaces/workflows, PR5 collab/records) --------
+// Transport functions try the api first and mirror returned records
+// into the local cache. On any api failure the original local behavior
+// runs unchanged from cache; nothing here throws beyond what the
+// original local code threw (these functions only ever warned),
+// except acceptInvite, whose definitive api verdicts throw exactly as
+// the pre-deletion server route did.
 
 async function apiRequest(path: string, init: RequestInit): Promise<{ status: number; data: any }> {
   const res = await apiFetch(path, init);
@@ -550,7 +552,7 @@ export async function removeWorkflowDoc(docId: string, userId: string) {
   }
 }
 
-// --- AI agents & conversations ------------------------------------------
+// --- AI agents & conversations (PR5: api first, local cache mirror) ------
 
 export async function persistAiAgent(agent: AIAgent, userId: string) {
   const now = new Date().toISOString();
@@ -573,11 +575,48 @@ export async function persistAiAgent(agent: AIAgent, userId: string) {
       updatedAt: now
     });
 
-    setLocalDoc(`users/${userId}/ai_agents/${agent.id}`, payload);
+    const mirrorLocal = (effective: unknown) => {
+      setLocalDoc(`users/${userId}/ai_agents/${agent.id}`, effective);
+      if (agent.workspaceId && agent.workspaceId !== 'default') {
+        setLocalDoc(`workspaces/${agent.workspaceId}/agents/${agent.id}`, effective);
+      }
+    };
 
-    if (agent.workspaceId && agent.workspaceId !== 'default') {
-      setLocalDoc(`workspaces/${agent.workspaceId}/agents/${agent.id}`, payload);
+    let mirrored = false;
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      let res = await apiRequest('/api/records/agents', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      });
+      if (res.status === 409) {
+        res = await apiRequest(`/api/records/agents/${encodeURIComponent(agent.id)}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify(payload)
+        });
+      }
+      if ((res.status === 200 || res.status === 201) && res.data?.agent) {
+        // Local payload stays authoritative for canvas extras; the api
+        // record wins on owner/timestamps.
+        mirrorLocal(
+          stripUndefinedDeep({
+            ...payload,
+            ownerId: res.data.agent.ownerId ?? payload.ownerId,
+            createdAt: res.data.agent.createdAt ?? payload.createdAt,
+            updatedAt: res.data.agent.updatedAt ?? payload.updatedAt
+          })
+        );
+        mirrored = true;
+      } else {
+        console.warn('persistAiAgent api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('persistAiAgent api warning:', err);
     }
+
+    if (!mirrored) mirrorLocal(payload);
   } catch (err) {
     console.warn('persistAiAgent warning:', err);
   }
@@ -585,6 +624,14 @@ export async function persistAiAgent(agent: AIAgent, userId: string) {
 
 export async function removeAiAgent(agentId: string, userId: string) {
   try {
+    try {
+      const res = await apiRequest(`/api/records/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' });
+      if (res.status !== 200 && res.status !== 404) {
+        console.warn('removeAiAgent api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('removeAiAgent api warning:', err);
+    }
     deleteLocalDoc(`users/${userId}/ai_agents/${agentId}`);
   } catch (err) {
     console.warn('removeAiAgent warning:', err);
@@ -593,11 +640,48 @@ export async function removeAiAgent(agentId: string, userId: string) {
 
 export async function persistAiConversation(conv: AiConversation, userId: string) {
   try {
-    setLocalDoc(`users/${userId}/ai_conversations/${conv.id}`, {
+    const payload = stripUndefinedDeep({
       ...conv,
       ownerId: userId,
       updatedAt: new Date().toISOString()
     });
+
+    let mirrored = false;
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      let res = await apiRequest('/api/records/conversations', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      });
+      if (res.status === 409) {
+        res = await apiRequest(`/api/records/conversations/${encodeURIComponent(conv.id)}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify(payload)
+        });
+      }
+      if ((res.status === 200 || res.status === 201) && res.data?.conversation) {
+        setLocalDoc(
+          `users/${userId}/ai_conversations/${conv.id}`,
+          stripUndefinedDeep({
+            ...payload,
+            ownerId: res.data.conversation.ownerId ?? payload.ownerId,
+            createdAt: res.data.conversation.createdAt ?? payload.createdAt,
+            updatedAt: res.data.conversation.updatedAt ?? payload.updatedAt
+          })
+        );
+        mirrored = true;
+      } else {
+        console.warn('persistAiConversation api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('persistAiConversation api warning:', err);
+    }
+
+    if (!mirrored) {
+      setLocalDoc(`users/${userId}/ai_conversations/${conv.id}`, payload);
+    }
   } catch (err) {
     console.warn('persistAiConversation warning:', err);
   }
@@ -605,6 +689,14 @@ export async function persistAiConversation(conv: AiConversation, userId: string
 
 export async function removeAiConversation(conversationId: string, userId: string) {
   try {
+    try {
+      const res = await apiRequest(`/api/records/conversations/${encodeURIComponent(conversationId)}`, { method: 'DELETE' });
+      if (res.status !== 200 && res.status !== 404) {
+        console.warn('removeAiConversation api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('removeAiConversation api warning:', err);
+    }
     deleteLocalDoc(`users/${userId}/ai_conversations/${conversationId}`);
   } catch (err) {
     console.warn('removeAiConversation warning:', err);
@@ -613,10 +705,36 @@ export async function removeAiConversation(conversationId: string, userId: strin
 
 export async function persistExecutionRun(run: ExecutionRun, userId: string) {
   try {
-    setLocalDoc(`users/${userId}/execution_runs/${run.id}`, {
+    const payload = {
       ...run,
       ownerId: userId
-    });
+    };
+
+    try {
+      // Standalone telemetry: a workflowId with no locally-known workflow
+      // is sent as null rather than failing the api FK existence check;
+      // the run still records workflowName/trigger for display.
+      const knownWorkflow =
+        run.workflowId && run.workflowId !== 'default'
+          ? getLocalDoc<N8nWorkflow>(`workflows/${run.workflowId}`)
+          : null;
+      const body = {
+        ...run,
+        workflowId: knownWorkflow ? run.workflowId : null
+      };
+      const res = await apiRequest('/api/records/execution-runs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.status !== 201) {
+        console.warn('persistExecutionRun api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('persistExecutionRun api warning:', err);
+    }
+
+    setLocalDoc(`users/${userId}/execution_runs/${run.id}`, payload);
   } catch (err) {
     console.error('Non-critical execution run persistence warning:', err);
   }
@@ -654,15 +772,53 @@ export async function persistKnowledgeDoc(kbDoc: KnowledgeDocument, userId: stri
     delete boundedPayload.workspaceName;
   }
 
-  try {
-    setLocalDoc(`users/${userId}/knowledge_docs/${safeId}`, boundedPayload);
+  const mirrorLocal = (effective: unknown) => {
+    setLocalDoc(`users/${userId}/knowledge_docs/${safeId}`, effective);
 
     if (boundedPayload.scope === 'repository' && boundedPayload.workspaceId) {
       setLocalDoc(
         `workspaces/${boundedPayload.workspaceId}/knowledge_docs/${safeId}`,
-        boundedPayload
+        effective
       );
     }
+  };
+
+  try {
+    let mirrored = false;
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      const body = JSON.stringify(boundedPayload);
+      let res = await apiRequest('/api/records/knowledge-docs', {
+        method: 'POST',
+        headers,
+        body
+      });
+      if (res.status === 409) {
+        res = await apiRequest(`/api/records/knowledge-docs/${encodeURIComponent(safeId)}`, {
+          method: 'PATCH',
+          headers,
+          body
+        });
+      }
+      if ((res.status === 200 || res.status === 201) && res.data?.knowledgeDoc) {
+        // Local payload stays authoritative for extras the api does not
+        // store; the api record wins on owner/authorship/timestamps.
+        mirrorLocal(
+          stripUndefinedDeep({
+            ...boundedPayload,
+            ownerId: res.data.knowledgeDoc.ownerId ?? boundedPayload.ownerId,
+            updatedAt: res.data.knowledgeDoc.updatedAt ?? boundedPayload.updatedAt
+          })
+        );
+        mirrored = true;
+      } else {
+        console.warn('persistKnowledgeDoc api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('persistKnowledgeDoc api warning:', err);
+    }
+
+    if (!mirrored) mirrorLocal(boundedPayload);
   } catch (err) {
     console.warn('persistKnowledgeDoc warning:', err);
   }
@@ -671,6 +827,14 @@ export async function persistKnowledgeDoc(kbDoc: KnowledgeDocument, userId: stri
 export async function removeKnowledgeDoc(docId: string, userId: string, workspaceId?: string) {
   const safeId = docId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
   try {
+    try {
+      const res = await apiRequest(`/api/records/knowledge-docs/${encodeURIComponent(safeId)}`, { method: 'DELETE' });
+      if (res.status !== 200 && res.status !== 404) {
+        console.warn('removeKnowledgeDoc api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('removeKnowledgeDoc api warning:', err);
+    }
     deleteLocalDoc(`users/${userId}/knowledge_docs/${safeId}`);
     if (workspaceId) {
       deleteLocalDoc(`workspaces/${workspaceId}/knowledge_docs/${safeId}`);
@@ -682,9 +846,38 @@ export async function removeKnowledgeDoc(docId: string, userId: string, workspac
 
 export async function fetchWorkspaceKnowledgeDocs(workspaceId: string): Promise<KnowledgeDocument[]> {
   try {
-    // Local store: the workspace mirror only holds docs persisted locally,
-    // so return them all (no auth uid to filter owner/public against).
-    return listCollection<KnowledgeDocument>(`workspaces/${workspaceId}/knowledge_docs`);
+    const localDocs = listCollection<KnowledgeDocument>(`workspaces/${workspaceId}/knowledge_docs`);
+    try {
+      const res = await apiRequest(
+        `/api/records/workspaces/${encodeURIComponent(workspaceId)}/knowledge-docs`,
+        { method: 'GET' }
+      );
+      if (res.status === 200 && Array.isArray(res.data?.knowledgeDocs)) {
+        const byId = new Map<string, KnowledgeDocument>();
+        // Offline-only local docs are unioned in (as in
+        // fetchMemberWorkspaces); api docs win on id collisions.
+        for (const doc of localDocs) byId.set(doc.id, doc);
+        for (const apiDoc of res.data.knowledgeDocs as KnowledgeDocument[]) {
+          const local = byId.get(apiDoc.id);
+          const merged = stripUndefinedDeep({
+            ...(local ?? {}),
+            ...apiDoc,
+            ownerId: apiDoc.ownerId ?? local?.ownerId,
+            updatedAt: apiDoc.updatedAt ?? local?.updatedAt
+          }) as KnowledgeDocument;
+          byId.set(merged.id, merged);
+          setLocalDoc(`workspaces/${workspaceId}/knowledge_docs/${merged.id}`, merged);
+          if (merged.ownerId) {
+            setLocalDoc(`users/${merged.ownerId}/knowledge_docs/${merged.id}`, merged);
+          }
+        }
+        return Array.from(byId.values());
+      }
+      console.warn('fetchWorkspaceKnowledgeDocs api warning:', res.status, res.data?.error);
+    } catch (err) {
+      console.warn('fetchWorkspaceKnowledgeDocs api warning:', err);
+    }
+    return localDocs;
   } catch (err) {
     console.warn(`Non-blocking workspace knowledge read warning for workspaces/${workspaceId}/knowledge_docs:`, err);
     return [];
@@ -706,6 +899,32 @@ export async function addMember(
     email: (member.email || '').trim().toLowerCase().slice(0, 255),
     ...(member.inviteId ? { inviteId: member.inviteId } : {})
   };
+
+  try {
+    const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        uid: record.uid,
+        role: record.role,
+        displayName: record.displayName,
+        email: record.email || undefined
+      })
+    });
+    if ((res.status === 200 || res.status === 201) && res.data?.member) {
+      const apiMember = stripUndefinedDeep({
+        ...record,
+        ...(res.data.member as WorkspaceMemberRecord),
+        inviteId: record.inviteId
+      }) as WorkspaceMemberRecord;
+      setLocalDoc(`workspaces/${workspaceId}/members/${record.uid}`, apiMember);
+      return cloneValue(apiMember);
+    }
+    console.warn('addMember api warning:', res.status, res.data?.error);
+  } catch (err) {
+    console.warn('addMember api warning:', err);
+  }
+
   setLocalDoc(`workspaces/${workspaceId}/members/${record.uid}`, record);
   return cloneValue(record);
 }
@@ -715,14 +934,58 @@ export async function updateMemberRole(
   uid: string,
   role: WorkspaceInviteRole
 ): Promise<void> {
-  patchLocalDoc(`workspaces/${workspaceId}/members/${uid}`, { role });
+  try {
+    const res = await apiRequest(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(uid)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role })
+      }
+    );
+    if ((res.status === 200) && res.data?.member) {
+      setLocalDoc(
+        `workspaces/${workspaceId}/members/${uid}`,
+        stripUndefinedDeep({ ...(res.data.member as WorkspaceMemberRecord), role })
+      );
+    } else {
+      console.warn('updateMemberRole api warning:', res.status, res.data?.error);
+      patchLocalDoc(`workspaces/${workspaceId}/members/${uid}`, { role });
+    }
+  } catch (err) {
+    console.warn('updateMemberRole api warning:', err);
+    patchLocalDoc(`workspaces/${workspaceId}/members/${uid}`, { role });
+  }
 }
 
 export async function removeMember(workspaceId: string, uid: string): Promise<void> {
+  try {
+    const res = await apiRequest(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(uid)}`,
+      { method: 'DELETE' }
+    );
+    if (res.status !== 200 && res.status !== 404) {
+      console.warn('removeMember api warning:', res.status, res.data?.error);
+    }
+  } catch (err) {
+    console.warn('removeMember api warning:', err);
+  }
   deleteLocalDoc(`workspaces/${workspaceId}/members/${uid}`);
 }
 
 export async function leaveWorkspace(workspaceId: string, uid: string): Promise<void> {
+  try {
+    const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/leave`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    if (res.status !== 200) {
+      console.warn('leaveWorkspace api warning:', res.status, res.data?.error);
+    }
+  } catch (err) {
+    console.warn('leaveWorkspace api warning:', err);
+  }
   deleteLocalDoc(`workspaces/${workspaceId}/members/${uid}`);
 }
 
@@ -730,7 +993,26 @@ export async function listMembers(
   workspaceId: string,
   fallbackOwner?: { ownerId?: string; ownerName?: string; createdAt?: string }
 ): Promise<WorkspaceMemberRecord[]> {
-  const members = listCollection<WorkspaceMemberRecord>(`workspaces/${workspaceId}/members`);
+  let members = listCollection<WorkspaceMemberRecord>(`workspaces/${workspaceId}/members`);
+
+  try {
+    const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`, { method: 'GET' });
+    if (res.status === 200 && Array.isArray(res.data?.members)) {
+      const byUid = new Map<string, WorkspaceMemberRecord>();
+      // Offline-only local members are unioned in; api members win.
+      for (const local of members) byUid.set(local.uid, local);
+      for (const apiMember of res.data.members as WorkspaceMemberRecord[]) {
+        const merged = stripUndefinedDeep({ ...(byUid.get(apiMember.uid) ?? {}), ...apiMember }) as WorkspaceMemberRecord;
+        byUid.set(merged.uid, merged);
+        setLocalDoc(`workspaces/${workspaceId}/members/${merged.uid}`, merged);
+      }
+      members = Array.from(byUid.values());
+    } else {
+      console.warn('listMembers api warning:', res.status, res.data?.error);
+    }
+  } catch (err) {
+    console.warn('listMembers api warning:', err);
+  }
 
   if (fallbackOwner?.ownerId && !members.some((m) => m.uid === fallbackOwner.ownerId)) {
     members.unshift({
@@ -756,9 +1038,30 @@ export async function createInvite(
     workspaceName?: string;
   }
 ): Promise<WorkspaceInvite> {
+  const normalizedEmail = params.email.trim().toLowerCase().slice(0, 255);
+
+  try {
+    const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/invites`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: normalizedEmail, role: params.role })
+    });
+    if ((res.status === 200 || res.status === 201) && res.data?.invite) {
+      const apiInvite = stripUndefinedDeep({
+        ...(res.data.invite as WorkspaceInvite),
+        workspaceId,
+        ...(params.workspaceName ? { workspaceName: params.workspaceName.slice(0, 128) } : {})
+      }) as WorkspaceInvite;
+      setLocalDoc(`workspaces/${workspaceId}/invites/${apiInvite.id}`, apiInvite);
+      return cloneValue(apiInvite);
+    }
+    console.warn('createInvite api warning:', res.status, res.data?.error);
+  } catch (err) {
+    console.warn('createInvite api warning:', err);
+  }
+
   const inviteId = `inv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const nowMs = Date.now();
-  const normalizedEmail = params.email.trim().toLowerCase().slice(0, 255);
 
   const inviteDoc: WorkspaceInvite = {
     id: inviteId,
@@ -777,15 +1080,52 @@ export async function createInvite(
 }
 
 export async function listInvites(workspaceId: string): Promise<WorkspaceInvite[]> {
-  return listEntries(`workspaces/${workspaceId}/invites`)
-    .map(({ path, value }) => {
-      const invite = value as WorkspaceInvite;
-      return { ...invite, id: invite.id || path.split('/').pop() || invite.id };
-    })
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const readLocal = (): WorkspaceInvite[] =>
+    listEntries(`workspaces/${workspaceId}/invites`)
+      .map(({ path, value }) => {
+        const invite = value as WorkspaceInvite;
+        return { ...invite, id: invite.id || path.split('/').pop() || invite.id };
+      })
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  try {
+    const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/invites`, { method: 'GET' });
+    if (res.status === 200 && Array.isArray(res.data?.invites)) {
+      const byId = new Map<string, WorkspaceInvite>();
+      for (const local of readLocal()) byId.set(local.id, local);
+      for (const apiInvite of res.data.invites as WorkspaceInvite[]) {
+        const merged = stripUndefinedDeep({
+          ...(byId.get(apiInvite.id) ?? {}),
+          ...apiInvite,
+          workspaceId
+        }) as WorkspaceInvite;
+        byId.set(merged.id, merged);
+        setLocalDoc(`workspaces/${workspaceId}/invites/${merged.id}`, merged);
+      }
+      return Array.from(byId.values()).sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+    }
+    console.warn('listInvites api warning:', res.status, res.data?.error);
+  } catch (err) {
+    console.warn('listInvites api warning:', err);
+  }
+
+  return readLocal();
 }
 
 export async function revokeInvite(workspaceId: string, inviteId: string): Promise<void> {
+  try {
+    const res = await apiRequest(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/invites/${encodeURIComponent(inviteId)}`,
+      { method: 'DELETE' }
+    );
+    if (res.status !== 200 && res.status !== 404) {
+      console.warn('revokeInvite api warning:', res.status, res.data?.error);
+    }
+  } catch (err) {
+    console.warn('revokeInvite api warning:', err);
+  }
   patchLocalDoc(`workspaces/${workspaceId}/invites/${inviteId}`, { status: 'revoked' });
 }
 
@@ -794,6 +1134,34 @@ export async function acceptInvite(
   inviteId: string,
   user: { uid: string; displayName: string; email: string }
 ): Promise<WorkspaceMemberRecord> {
+  // Api first. A definitive api error response (email mismatch, expired,
+  // already accepted) is thrown as-is, exactly as the pre-deletion
+  // server route behaved; only a network failure falls back to the
+  // local-cache checks below.
+  let definitiveError: string | null = null;
+  try {
+    const res = await apiRequest('/api/invites/accept', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspaceId, inviteId, displayName: user.displayName })
+    });
+    if ((res.status === 200 || res.status === 201) && res.data?.member) {
+      const member = res.data.member as WorkspaceMemberRecord;
+      setLocalDoc(`workspaces/${workspaceId}/members/${member.uid}`, member);
+      patchLocalDoc(`workspaces/${workspaceId}/invites/${inviteId}`, { status: 'accepted' });
+      return cloneValue(member);
+    }
+    if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404 || res.status === 409 || res.status === 410) {
+      definitiveError = res.data?.error || `Failed to accept invitation (HTTP ${res.status}).`;
+    } else {
+      console.warn('acceptInvite api warning:', res.status, res.data?.error);
+    }
+  } catch (err) {
+    if (!(err instanceof TypeError)) throw err;
+    console.warn('acceptInvite api warning:', err);
+  }
+  if (definitiveError) throw new Error(definitiveError);
+
   const invite = getLocalDoc<WorkspaceInvite>(`workspaces/${workspaceId}/invites/${inviteId}`);
   if (!invite) {
     throw new Error('Invitation not found.');
@@ -820,8 +1188,7 @@ export async function acceptInvite(
 export async function fetchMemberWorkspaces(uid: string): Promise<ProjectWorkspace[]> {
   try {
     // Api first: owned + server-member workspaces, mirrored into cache.
-    // Local members stay local until PR5, so local-only results are
-    // unioned in below rather than replaced.
+    // Local-only results are unioned in below rather than replaced.
     const apiWorkspaces: ProjectWorkspace[] = [];
     try {
       const res = await apiRequest('/api/workspaces', { method: 'GET' });
@@ -868,17 +1235,51 @@ export async function listPendingInvitesForEmail(email: string): Promise<Workspa
   if (!email) return [];
   const normalized = email.trim().toLowerCase();
   const now = Date.now();
-  return scanEntries()
-    .filter(({ path }) => /^workspaces\/[^/]+\/invites\/[^/]+$/.test(path))
-    .map(({ value }) => value as WorkspaceInvite)
-    .filter(
-      (invite) =>
-        invite &&
-        invite.status === 'pending' &&
-        (invite.email || '').trim().toLowerCase() === normalized &&
-        (!invite.expiresAt || new Date(invite.expiresAt).getTime() > now)
-    )
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const readLocalPending = (): WorkspaceInvite[] =>
+    scanEntries()
+      .filter(({ path }) => /^workspaces\/[^/]+\/invites\/[^/]+$/.test(path))
+      .map(({ value }) => value as WorkspaceInvite)
+      .filter(
+        (invite) =>
+          invite &&
+          invite.status === 'pending' &&
+          (invite.email || '').trim().toLowerCase() === normalized &&
+          (!invite.expiresAt || new Date(invite.expiresAt).getTime() > now)
+      )
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  try {
+    const res = await apiRequest('/api/invites/pending', { method: 'GET' });
+    if (res.status === 200 && Array.isArray(res.data?.invites)) {
+      const byId = new Map<string, WorkspaceInvite>();
+      for (const local of readLocalPending()) byId.set(local.id, local);
+      for (const apiInvite of res.data.invites as WorkspaceInvite[]) {
+        if (!apiInvite?.id) continue;
+        const merged = stripUndefinedDeep({
+          ...(byId.get(apiInvite.id) ?? {}),
+          ...apiInvite
+        }) as WorkspaceInvite;
+        byId.set(merged.id, merged);
+        if (merged.workspaceId) {
+          setLocalDoc(`workspaces/${merged.workspaceId}/invites/${merged.id}`, merged);
+        }
+      }
+      return Array.from(byId.values())
+        .filter(
+          (invite) =>
+            invite.status === 'pending' &&
+            (invite.email || '').trim().toLowerCase() === normalized &&
+            (!invite.expiresAt || new Date(invite.expiresAt).getTime() > now)
+        )
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }
+    console.warn('listPendingInvitesForEmail api warning:', res.status, res.data?.error);
+  } catch (err) {
+    console.warn('listPendingInvitesForEmail api warning:', err);
+  }
+
+  return readLocalPending();
 }
 
 // --- Sharing & public reads ----------------------------------------------
@@ -1032,7 +1433,30 @@ export async function upsertWorkspacePresence(
       mode: presence.mode === 'editing' ? 'editing' : 'viewing',
       lastActiveAt: presence.lastActiveAt || new Date().toISOString()
     });
-    setLocalDoc(`workspaces/${workspaceId}/presence/${presence.uid}`, payload);
+
+    let mirrored = false;
+    try {
+      const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/presence`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.status === 200 && res.data?.presence) {
+        setLocalDoc(
+          `workspaces/${workspaceId}/presence/${presence.uid}`,
+          stripUndefinedDeep({ ...payload, ...(res.data.presence as WorkspacePresence) })
+        );
+        mirrored = true;
+      } else {
+        console.warn('upsertWorkspacePresence api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('upsertWorkspacePresence api warning:', err);
+    }
+
+    if (!mirrored) {
+      setLocalDoc(`workspaces/${workspaceId}/presence/${presence.uid}`, payload);
+    }
   } catch {
     // Non-blocking presence update
   }
@@ -1041,10 +1465,60 @@ export async function upsertWorkspacePresence(
 export async function removeWorkspacePresence(workspaceId: string, uid: string): Promise<void> {
   if (!workspaceId || !uid) return;
   try {
+    try {
+      const res = await apiRequest(
+        `/api/workspaces/${encodeURIComponent(workspaceId)}/presence/${encodeURIComponent(uid)}`,
+        { method: 'DELETE' }
+      );
+      if (res.status !== 200 && res.status !== 404) {
+        console.warn('removeWorkspacePresence api warning:', res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn('removeWorkspacePresence api warning:', err);
+    }
     deleteLocalDoc(`workspaces/${workspaceId}/presence/${uid}`);
   } catch {
     // Non-blocking cleanup
   }
+}
+
+/**
+ * Polling reads over D1 until PR7 decides on realtime (structure plan
+ * PR5). Each poll mirrors api rows into the local cache, which drives
+ * the existing subscribeLocal callbacks; api failures keep the last
+ * cached rows.
+ */
+const COLLAB_POLL_MS = 5000;
+
+function pollCollabCollection(
+  workspaceId: string,
+  segment: 'presence' | 'activity',
+  apply: (rows: Array<Record<string, any>>) => void
+): () => void {
+  let stopped = false;
+  const poll = async () => {
+    if (stopped) return;
+    try {
+      const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/${segment}`, { method: 'GET' });
+      if (stopped) return;
+      if (res.status === 200) {
+        const rows = (segment === 'presence' ? res.data?.presence : res.data?.activity) as
+          | Array<Record<string, any>>
+          | undefined;
+        if (Array.isArray(rows)) apply(rows);
+      } else {
+        console.warn(`poll ${segment} api warning:`, res.status, res.data?.error);
+      }
+    } catch (err) {
+      console.warn(`poll ${segment} api warning:`, err);
+    }
+  };
+  void poll();
+  const timer = setInterval(() => void poll(), COLLAB_POLL_MS);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
 }
 
 export function subscribeWorkspacePresence(
@@ -1052,7 +1526,22 @@ export function subscribeWorkspacePresence(
   onUpdate: (list: WorkspacePresence[]) => void
 ): () => void {
   if (!workspaceId) return () => {};
-  return subscribeLocal(`workspaces/${workspaceId}/presence`, false, () => {
+  const stopPoll = pollCollabCollection(workspaceId, 'presence', (rows) => {
+    const seen = new Set<string>();
+    for (const row of rows) {
+      const uid = String(row.uid ?? '');
+      if (!uid) continue;
+      seen.add(uid);
+      setLocalDoc(`workspaces/${workspaceId}/presence/${uid}`, row);
+    }
+    // Presence is ephemeral and the api list is the recent-window
+    // authority: drop local rows the api no longer reports.
+    for (const { path } of listEntries(`workspaces/${workspaceId}/presence`)) {
+      const uid = path.split('/').pop() ?? '';
+      if (uid && !seen.has(uid)) deleteLocalDoc(path);
+    }
+  });
+  const unsubscribe = subscribeLocal(`workspaces/${workspaceId}/presence`, false, () => {
     const fiveMinsAgo = Date.now() - 5 * 60 * 1000;
     const items = listCollection<WorkspacePresence>(`workspaces/${workspaceId}/presence`).filter((p) => {
       const ts = new Date(p.lastActiveAt).getTime();
@@ -1060,6 +1549,10 @@ export function subscribeWorkspacePresence(
     });
     onUpdate(items);
   });
+  return () => {
+    stopPoll();
+    unsubscribe();
+  };
 }
 
 export async function logWorkspaceActivity(
@@ -1080,6 +1573,31 @@ export async function logWorkspaceActivity(
   });
 
   try {
+    const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/activity`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        actorName: entry.actorName,
+        actorAvatar: entry.actorAvatar ?? null,
+        action: entry.action,
+        targetName: entry.targetName,
+        details: entry.details ?? null
+      })
+    });
+    if ((res.status === 200 || res.status === 201) && res.data?.activity) {
+      const apiEntry = stripUndefinedDeep({
+        ...entry,
+        ...(res.data.activity as WorkspaceActivityItem)
+      }) as WorkspaceActivityItem;
+      setLocalDoc(`workspaces/${workspaceId}/activity/${apiEntry.id}`, apiEntry);
+      return cloneValue(apiEntry);
+    }
+    console.warn('logWorkspaceActivity api warning:', res.status, res.data?.error);
+  } catch (err) {
+    console.warn('logWorkspaceActivity api warning:', err);
+  }
+
+  try {
     setLocalDoc(`workspaces/${workspaceId}/activity/${id}`, entry);
   } catch {
     // Non-blocking activity log
@@ -1092,12 +1610,23 @@ export function subscribeWorkspaceActivity(
   onUpdate: (items: WorkspaceActivityItem[]) => void
 ): () => void {
   if (!workspaceId) return () => {};
-  return subscribeLocal(`workspaces/${workspaceId}/activity`, false, () => {
+  const stopPoll = pollCollabCollection(workspaceId, 'activity', (rows) => {
+    for (const row of rows) {
+      const id = String(row.id ?? '');
+      if (!id) continue;
+      setLocalDoc(`workspaces/${workspaceId}/activity/${id}`, row);
+    }
+  });
+  const unsubscribe = subscribeLocal(`workspaces/${workspaceId}/activity`, false, () => {
     const items = listCollection<WorkspaceActivityItem>(`workspaces/${workspaceId}/activity`)
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
       .slice(0, 40);
     onUpdate(items);
   });
+  return () => {
+    stopPoll();
+    unsubscribe();
+  };
 }
 
 export function subscribeWorkspaceWorkflows(

@@ -12,6 +12,7 @@ WORK_DIR="$(mktemp -d)"
 LOG="$WORK_DIR/server.log"
 EMAIL="smoke-$(date +%s)-$$@example.com"
 ADMIN_EMAIL="admin-$(date +%s)-$$@example.com"
+RUN_ID="$(date +%s)-$$"
 WL_EMAIL="waiter-$(date +%s)-$$@example.com"
 ADMIN_JAR="$(mktemp)"
 OTHER_EMAIL="other-$(date +%s)-$$@example.com"
@@ -146,7 +147,7 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "${BASE}/api/connections
 expect_status "deleted connection 404" 404 "$CODE"
 
 # Workspaces + workflows persistence (PR3).
-CODE=$(curl -s -o "$WORK_DIR"/smoke-ws.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workspaces" -H 'content-type: application/json' -d '{"id":"smoke-ws-1","name":"Smoke Workspace","description":"created by smoke","visibility":"public"}')
+CODE=$(curl -s -o "$WORK_DIR"/smoke-ws.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workspaces" -H 'content-type: application/json' -d "{\"id\":\"smoke-ws-1-${RUN_ID}\",\"name\":\"Smoke Workspace\",\"description\":\"created by smoke\",\"visibility\":\"public\"}")
 expect_status "create workspace forces private" 201 "$CODE"
 [ "$(jq -r .workspace.visibility "$WORK_DIR"/smoke-ws.json)" = "private" ] || fail "workspace visibility must be forced private on create"
 PASS=$((PASS + 1)); echo "PASS: create forces private visibility"
@@ -162,7 +163,7 @@ expect_status "list workspaces" 200 "$CODE"
 jq -e --arg id "$WS_ID" '.workspaces[] | select(.id == $id)' "$WORK_DIR"/smoke-ws-list.json >/dev/null || fail "owner list missing new workspace"
 PASS=$((PASS + 1)); echo "PASS: owner list contains workspace"
 
-CODE=$(curl -s -o "$WORK_DIR"/smoke-wf.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows" -H 'content-type: application/json' -d '{"id":"smoke-wf-1","title":"Smoke Flow","description":"two steps","steps":[{"appId":"gmail","actionId":"send_email","config":{"to":"a@example.com"}},{"appId":"slack","actionId":"post_message","position":5}]}')
+CODE=$(curl -s -o "$WORK_DIR"/smoke-wf.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows" -H 'content-type: application/json' -d "{\"id\":\"smoke-wf-1-${RUN_ID}\",\"title\":\"Smoke Flow\",\"description\":\"two steps\",\"steps\":[{\"appId\":\"gmail\",\"actionId\":\"send_email\",\"config\":{\"to\":\"a@example.com\"}},{\"appId\":\"slack\",\"actionId\":\"post_message\",\"position\":5}]}")
 expect_status "create workflow with steps" 201 "$CODE"
 [ "$(jq '.workflow.steps | length' "$WORK_DIR"/smoke-wf.json)" = "2" ] || fail "workflow must have 2 steps"
 [ "$(jq -r '.workflow.steps[0].appId' "$WORK_DIR"/smoke-wf.json)" = "gmail" ] || fail "first step appId mismatch"
@@ -249,7 +250,7 @@ expect_status "public workspace without auth" 200 "$CODE"
 jq -e 'any(.workspace.members[]?; has("email")) | not' "$WORK_DIR"/smoke-public-ws.json >/dev/null || fail "public workspace members must not expose emails"
 PASS=$((PASS + 1)); echo "PASS: public workspace members have emails removed"
 
-CODE=$(curl -s -o "$WORK_DIR"/smoke-share-wf.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows" -H 'content-type: application/json' -d '{"id":"smoke-share-wf-1","title":"Share Flow","steps":[{"appId":"slack","actionId":"post_message","config":{"apiKey":"sk_live_1234567890abcdef"}}]}')
+CODE=$(curl -s -o "$WORK_DIR"/smoke-share-wf.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workflows" -H 'content-type: application/json' -d "{\"id\":\"smoke-share-wf-1-${RUN_ID}\",\"title\":\"Share Flow\",\"steps\":[{\"appId\":\"slack\",\"actionId\":\"post_message\",\"config\":{\"apiKey\":\"sk_live_1234567890abcdef\"}}]}")
 expect_status "create workflow to share" 201 "$CODE"
 SHARE_WF_ID=$(jq -r .workflow.id "$WORK_DIR"/smoke-share-wf.json)
 
@@ -299,6 +300,96 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/w
 expect_status "delete workflow" 200 "$CODE"
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" "${BASE}/api/workflows/${WF_ID}")
 expect_status "deleted workflow 404" 404 "$CODE"
+
+# Collaboration + records (PR5): two-user invite/accept, presence,
+# activity, knowledge docs, agents, execution runs.
+CODE=$(curl -s -o "$WORK_DIR"/smoke-collab-ws.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workspaces" -H 'content-type: application/json' -d "{\"id\":\"smoke-collab-ws-1-${RUN_ID}\",\"name\":\"Collab Smoke Workspace\",\"description\":\"pr5 collab target\"}")
+expect_status "create collab workspace" 201 "$CODE"
+COLLAB_WS_ID=$(jq -r .workspace.id "$WORK_DIR"/smoke-collab-ws.json)
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$OTHER_JAR" "${BASE}/api/workspaces/${COLLAB_WS_ID}/members")
+expect_status "outsider cannot read members" 403 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-invite.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/workspaces/${COLLAB_WS_ID}/invites" -H 'content-type: application/json' -d "{\"email\":\"${OTHER_EMAIL}\",\"role\":\"write\"}")
+expect_status "owner invites second user" 201 "$CODE"
+[ "$(jq -r .invite.status "$WORK_DIR"/smoke-invite.json)" = "pending" ] || fail "invite must start pending"
+PASS=$((PASS + 1)); echo "PASS: invite starts pending"
+INVITE_ID=$(jq -r .invite.id "$WORK_DIR"/smoke-invite.json)
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-invites.json -w '%{http_code}' -b "$JAR" "${BASE}/api/workspaces/${COLLAB_WS_ID}/invites")
+expect_status "owner lists invites" 200 "$CODE"
+jq -e --arg id "$INVITE_ID" '.invites[] | select(.id == $id and .status == "pending")' "$WORK_DIR"/smoke-invites.json >/dev/null || fail "owner invite list missing pending invite"
+PASS=$((PASS + 1)); echo "PASS: owner invite list contains invite"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-pending-invites.json -w '%{http_code}' -b "$OTHER_JAR" "${BASE}/api/invites/pending")
+expect_status "second user lists pending invites" 200 "$CODE"
+jq -e --arg id "$INVITE_ID" '.invites[] | select(.id == $id)' "$WORK_DIR"/smoke-pending-invites.json >/dev/null || fail "pending invites missing invite for second user"
+[ "$(jq -r --arg id "$INVITE_ID" '.invites[] | select(.id == $id) | .workspaceName' "$WORK_DIR"/smoke-pending-invites.json)" = "Collab Smoke Workspace" ] || fail "pending invite must carry workspaceName"
+PASS=$((PASS + 1)); echo "PASS: pending invite carries workspace name"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-accept.json -w '%{http_code}' -b "$OTHER_JAR" -X POST "${BASE}/api/invites/accept" -H 'content-type: application/json' -d "{\"workspaceId\":\"${COLLAB_WS_ID}\",\"inviteId\":\"${INVITE_ID}\",\"displayName\":\"Smoke Other\"}")
+expect_status "second user accepts invite" 200 "$CODE"
+[ "$(jq -r .member.role "$WORK_DIR"/smoke-accept.json)" = "write" ] || fail "accepted member role must be write"
+PASS=$((PASS + 1)); echo "PASS: accepted member has invited role"
+OTHER_UID=$(jq -r .member.uid "$WORK_DIR"/smoke-accept.json)
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$OTHER_JAR" -X POST "${BASE}/api/invites/accept" -H 'content-type: application/json' -d "{\"workspaceId\":\"${COLLAB_WS_ID}\",\"inviteId\":\"${INVITE_ID}\"}")
+expect_status "second accept rejected" 409 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-members.json -w '%{http_code}' -b "$OTHER_JAR" "${BASE}/api/workspaces/${COLLAB_WS_ID}/members")
+expect_status "member lists members" 200 "$CODE"
+jq -e --arg uid "$OTHER_UID" '.members[] | select(.uid == $uid and .role == "write")' "$WORK_DIR"/smoke-members.json >/dev/null || fail "accepted user missing from members"
+jq -e '.members[] | select(.role == "owner")' "$WORK_DIR"/smoke-members.json >/dev/null || fail "owner missing from members list"
+PASS=$((PASS + 1)); echo "PASS: members list shows owner and accepted user"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-presence.json -w '%{http_code}' -b "$OTHER_JAR" -X PUT "${BASE}/api/workspaces/${COLLAB_WS_ID}/presence" -H 'content-type: application/json' -d '{"displayName":"Smoke Other","mode":"editing"}')
+expect_status "member upserts presence" 200 "$CODE"
+CODE=$(curl -s -o "$WORK_DIR"/smoke-presence-list.json -w '%{http_code}' -b "$JAR" "${BASE}/api/workspaces/${COLLAB_WS_ID}/presence")
+expect_status "owner lists presence" 200 "$CODE"
+jq -e --arg uid "$OTHER_UID" '.presence[] | select(.uid == $uid and .mode == "editing")' "$WORK_DIR"/smoke-presence-list.json >/dev/null || fail "presence list missing upserted member"
+PASS=$((PASS + 1)); echo "PASS: presence list shows member"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$OTHER_JAR" -X DELETE "${BASE}/api/workspaces/${COLLAB_WS_ID}/presence/${OTHER_UID}")
+expect_status "member removes own presence" 200 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-activity.json -w '%{http_code}' -b "$OTHER_JAR" -X POST "${BASE}/api/workspaces/${COLLAB_WS_ID}/activity" -H 'content-type: application/json' -d '{"action":"member_joined","targetName":"Smoke Other"}')
+expect_status "member logs activity" 201 "$CODE"
+CODE=$(curl -s -o "$WORK_DIR"/smoke-activity-list.json -w '%{http_code}' -b "$JAR" "${BASE}/api/workspaces/${COLLAB_WS_ID}/activity")
+expect_status "owner lists activity" 200 "$CODE"
+jq -e --arg uid "$OTHER_UID" '.activity[] | select(.actorId == $uid and .action == "member_joined")' "$WORK_DIR"/smoke-activity-list.json >/dev/null || fail "activity list missing member_joined entry"
+PASS=$((PASS + 1)); echo "PASS: activity list shows member entry"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-kb.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/records/knowledge-docs" -H 'content-type: application/json' -d "{\"id\":\"smoke-kb-1-${RUN_ID}\",\"title\":\"Smoke Runbook\",\"summary\":\"s\",\"markdownContent\":\"# Run\",\"category\":\"runbooks\",\"categoryLabel\":\"Runbooks\",\"scope\":\"repository\",\"workspaceId\":\"${COLLAB_WS_ID}\",\"tags\":[\"smoke\"],\"chunks\":[{\"id\":\"c1\",\"docId\":\"smoke-kb-1-${RUN_ID}\",\"docTitle\":\"Smoke Runbook\",\"scope\":\"repository\",\"heading\":\"Run\",\"text\":\"do the thing\",\"tokensCount\":3,\"order\":0}]}")
+expect_status "owner creates knowledge doc in workspace" 201 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-kb-ws.json -w '%{http_code}' -b "$OTHER_JAR" "${BASE}/api/records/workspaces/${COLLAB_WS_ID}/knowledge-docs")
+expect_status "member fetches workspace knowledge docs" 200 "$CODE"
+jq -e --arg id "smoke-kb-1-${RUN_ID}" '.knowledgeDocs[] | select(.id == $id)' "$WORK_DIR"/smoke-kb-ws.json >/dev/null || fail "workspace knowledge fetch missing created doc for member"
+PASS=$((PASS + 1)); echo "PASS: workspace knowledge fetch returns doc for member"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-kb-outsider.json -w '%{http_code}' -b "$ADMIN_JAR" "${BASE}/api/records/workspaces/${COLLAB_WS_ID}/knowledge-docs")
+expect_status "outsider workspace knowledge read is public-only" 200 "$CODE"
+jq -e --arg id "smoke-kb-1-${RUN_ID}" 'any(.knowledgeDocs[]?; .id == $id) | not' "$WORK_DIR"/smoke-kb-outsider.json >/dev/null || fail "private workspace doc leaked to outsider"
+PASS=$((PASS + 1)); echo "PASS: private workspace doc hidden from outsider"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-agent.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/records/agents" -H 'content-type: application/json' -d "{\"id\":\"smoke-agent-1-${RUN_ID}\",\"workspaceId\":\"${COLLAB_WS_ID}\",\"name\":\"Smoke Agent\",\"tagline\":\"t\",\"description\":\"d\",\"avatar\":\"\",\"status\":\"draft\",\"model\":\"m\",\"temperature\":0.5,\"systemPrompt\":\"be helpful\",\"instructions\":[\"one\"],\"tools\":[],\"knowledgeSources\":[],\"memoryConfig\":{\"enabled\":true,\"windowSize\":5,\"memoryType\":\"buffer\"}}")
+expect_status "owner creates ai agent" 201 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-agents-other.json -w '%{http_code}' -b "$OTHER_JAR" "${BASE}/api/records/agents")
+expect_status "second user lists own agents" 200 "$CODE"
+jq -e --arg id "smoke-agent-1-${RUN_ID}" 'any(.agents[]?; .id == $id) | not' "$WORK_DIR"/smoke-agents-other.json >/dev/null || fail "first user's agent leaked into second user's list"
+PASS=$((PASS + 1)); echo "PASS: agent hidden from second user"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-run.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/records/execution-runs" -H 'content-type: application/json' -d "{\"id\":\"smoke-run-1-${RUN_ID}\",\"workflowName\":\"Smoke Flow\",\"platform\":\"arvify\",\"trigger\":\"Manual Trigger\",\"status\":\"success\",\"durationMs\":42,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"stepsTotal\":2,\"stepsCompleted\":2,\"nodeExecutions\":[{\"nodeId\":\"n1\",\"nodeName\":\"Trigger\",\"status\":\"success\",\"durationMs\":1,\"output\":{}}]}")
+expect_status "owner records execution run" 201 "$CODE"
+
+CODE=$(curl -s -o "$WORK_DIR"/smoke-runs.json -w '%{http_code}' -b "$JAR" "${BASE}/api/records/execution-runs")
+expect_status "owner lists execution runs" 200 "$CODE"
+jq -e --arg id "smoke-run-1-${RUN_ID}" '.runs[] | select(.id == $id and .status == "success")' "$WORK_DIR"/smoke-runs.json >/dev/null || fail "run list missing recorded run"
+PASS=$((PASS + 1)); echo "PASS: run list contains recorded run"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/workspaces/${COLLAB_WS_ID}")
+expect_status "delete collab workspace" 200 "$CODE"
 
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X DELETE "${BASE}/api/workspaces/${WS_ID}")
 expect_status "delete workspace" 200 "$CODE"
