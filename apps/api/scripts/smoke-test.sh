@@ -68,6 +68,10 @@ CODE=$(curl -s -o "$WORK_DIR"/smoke-session.json -w '%{http_code}' -b "$JAR" "${
 expect_status "get-session" 200 "$CODE"
 [ "$(jq -r .user.email "$WORK_DIR"/smoke-session.json)" = "$EMAIL" ] || fail "session email mismatch"
 
+CODE=$(curl -s -o "$WORK_DIR"/smoke-reset-unknown.json -w '%{http_code}' -X POST "${BASE}/api/auth/request-password-reset" -H 'content-type: application/json' -d '{"email":"nobody-reset@example.com"}')
+[ "$CODE" != "500" ] || fail "password reset for unknown email must not 500 (got HTTP $CODE)"
+PASS=$((PASS + 1)); echo "PASS: password reset unknown email does not 500 (HTTP $CODE)"
+
 CODE=$(curl -s -o "$WORK_DIR"/smoke-balance.json -w '%{http_code}' -b "$JAR" "${BASE}/api/credits/balance")
 expect_status "balance after sign-up" 200 "$CODE"
 [ "$(jq .balance "$WORK_DIR"/smoke-balance.json)" = "50" ] || fail "expected balance 50 got $(cat "$WORK_DIR"/smoke-balance.json)"

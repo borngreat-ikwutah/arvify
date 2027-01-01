@@ -111,9 +111,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const sendPasswordReset = async (): Promise<boolean> => {
-    setError('Password reset email is not configured yet.');
-    return false;
+  const sendPasswordReset = async (email: string): Promise<boolean> => {
+    setError(null);
+    setErrorReason(null);
+    try {
+      const res = await authClient.requestPasswordReset({ email: email.trim() });
+      if (res.error) {
+        setError(mapAuthError(res.error, 'Could not send a reset link right now. Please try again.'));
+        return false;
+      }
+      return true;
+    } catch {
+      setError('Could not send a reset link right now. Check your connection and try again.');
+      return false;
+    }
   };
 
   const logout = async () => {
