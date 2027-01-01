@@ -10,12 +10,11 @@
     "preview": "vite preview",
     "clean": "rm -rf dist .output server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/platformAdapters.test.ts tests/httpServer.test.ts tests/secretScanner.test.ts tests/aiRateLimit.test.ts",
+    "test": "tsx --test tests/platformAdapters.test.ts",
     "deploy": "VITE_API_URL=https://arvify-api.arvify.workers.dev DEPLOY_TARGET=cloudflare vite build && wrangler deploy",
     "dev:cf": "wrangler dev"
   },
   "dependencies": {
-    "@google/genai": "^3.3.0",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-start": "^1.170.1",

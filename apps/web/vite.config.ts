@@ -7,26 +7,15 @@ import { defineConfig } from 'vite';
 
 export default defineConfig(() => {
   return {
-    // tanstackStart() must come before the React plugin; nitro() emits the
-    // Node production server at .output/server/index.mjs.
-    // traceDeps keeps @google/genai out of the Nitro bundle on Node builds.
+    // Server routes live on the api Worker (PR1 of the backend structure
+    // plan). This app builds pages and assets only. DEPLOY_TARGET=cloudflare
+    // (used by `bun run deploy`) switches Nitro to the Workers preset;
+    // wrangler.toml serves .output/server + assets. Default is the Node
+    // server (.output/server/index.mjs for `bun run start`).
     plugins: [
       tanstackStart(),
       nitro({
-        // Default: Node server (.output/server/index.mjs for `bun run start`).
-        // DEPLOY_TARGET=cloudflare (used by `bun run deploy`) switches Nitro to
-        // the Workers preset; wrangler.toml serves .output/server + assets.
-        // On Workers the genai library is inlined (with the node:fs stub
-        // aliased below) because workerd has no filesystem and cannot load
-        // the traced externals. Node builds keep it traced.
-        preset: process.env.DEPLOY_TARGET === 'cloudflare' ? 'cloudflare-module' : undefined,
-        traceDeps:
-          process.env.DEPLOY_TARGET === 'cloudflare'
-            ? []
-            : ['@google/genai'],
-        ...(process.env.DEPLOY_TARGET === 'cloudflare'
-          ? { externals: { inline: ['@google/genai'] } }
-          : {})
+        preset: process.env.DEPLOY_TARGET === 'cloudflare' ? 'cloudflare-module' : undefined
       }),
       react(),
       tailwindcss(),
@@ -36,18 +25,6 @@ export default defineConfig(() => {
       alias: [
         { find: /^@root\//, replacement: path.resolve(import.meta.dirname, '.') + '/' },
         { find: /^@\//, replacement: path.resolve(import.meta.dirname, 'src') + '/' },
-        ...(process.env.DEPLOY_TARGET === 'cloudflare'
-          ? [
-              {
-                find: /^node:fs(\/promises)?$/,
-                replacement: path.resolve(import.meta.dirname, 'src/server/workers/nodeFsStub.ts')
-              },
-              {
-                find: /^fs(\/promises)?$/,
-                replacement: path.resolve(import.meta.dirname, 'src/server/workers/nodeFsStub.ts')
-              }
-            ]
-          : [])
       ],
       tsconfigPaths: true,
     },
