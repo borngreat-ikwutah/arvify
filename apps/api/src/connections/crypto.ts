@@ -82,9 +82,13 @@ export function decryptPayload(encoded: string, key: Buffer): string {
   if (parts.length !== 4 || parts[0] !== ENCRYPTED_FORMAT_VERSION) {
     throw new Error('Unsupported encrypted payload format.');
   }
-  const iv = decodePart(parts[1]);
-  const authTag = decodePart(parts[2]);
-  const ciphertext = decodePart(parts[3]);
+  const [, ivPart, tagPart, cipherPart] = parts;
+  if (!ivPart || !tagPart || !cipherPart) {
+    throw new Error('Unsupported encrypted payload format.');
+  }
+  const iv = decodePart(ivPart);
+  const authTag = decodePart(tagPart);
+  const ciphertext = decodePart(cipherPart);
   const decipher = createDecipheriv('aes-256-gcm', key, iv);
   decipher.setAuthTag(authTag);
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');

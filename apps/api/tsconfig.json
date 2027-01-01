@@ -15,7 +15,9 @@
       "node",
       "bun",
       "@cloudflare/workers-types"
-    ]
+    ],
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true
   },
   "include": [
     "src"

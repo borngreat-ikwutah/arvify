@@ -99,6 +99,7 @@ import { AppPickerModal } from './AppPickerModal';
 import { StepConfigPanel } from './StepConfigPanel';
 import { CREDIT_COSTS, estimateWorkflowRunCost } from '@/features/credits/creditsConfig';
 import { getBalance, spendCredits } from '@/features/credits/creditsService';
+import { apiFetch } from '@/shared/platform/apiClient';
 import { InsufficientCreditsModal } from '@/features/credits/InsufficientCreditsModal';
 
 
@@ -1520,7 +1521,7 @@ export const AutomationStudio: React.FC<AutomationStudioProps> = ({
     setTemplateExportSuccess(null);
 
     try {
-      const res = await fetch('/api/templates/sanitize', {
+      const res = await apiFetch('/api/templates/sanitize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ workflow: wf })

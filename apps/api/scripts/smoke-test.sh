@@ -118,6 +118,15 @@ WL_ID=$(jq -r --arg e "$WL_EMAIL" '.entries[] | select(.email == $e) | .id' "$WO
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b "$ADMIN_JAR" -X POST "${BASE}/api/admin/waitlist/${WL_ID}/mail" -H 'content-type: application/json' -d '{"subject":"Your invite","body":"You are in."}')
 expect_status "mail not configured returns 503" 503 "$CODE"
 
+TOKEN=$(curl -s -b "$JAR" "${BASE}/api/auth/get-session" | jq -r '.session.token')
+CODE=$(curl -s -o "$WORK_DIR"/smoke-sanitize.json -w '%{http_code}' -H "Authorization: Bearer ${TOKEN}" -X POST "${BASE}/api/templates/sanitize" -H 'content-type: application/json' -d '{"content":"key = sk_live_1234567890abcdef"}')
+expect_status "sanitize with bearer" 200 "$CODE"
+grep -q 'REDACTED' "$WORK_DIR"/smoke-sanitize.json || fail "sanitize did not redact"
+
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${TOKEN}" -X POST "${BASE}/api/copilot/chat" -H 'content-type: application/json' -d '{"messages":[{"role":"user","content":"Say hi"}]}')
+if [ "$CODE" = "401" ]; then fail "copilot chat rejected a valid bearer token"; fi
+PASS=$((PASS + 1)); echo "PASS: copilot chat accepts bearer (HTTP $CODE)"
+
 CODE=$(curl -s -o "$WORK_DIR"/smoke-conn.json -w '%{http_code}' -b "$JAR" -X POST "${BASE}/api/connections" -H 'content-type: application/json' -d '{"appId":"smoke-app","name":"Smoke Conn","payload":{"apiKey":"sk-test-secret-1234"}}')
 expect_status "create connection" 201 "$CODE"
 grep -q 'sk-test-secret-1234' "$WORK_DIR"/smoke-conn.json && fail "plaintext secret leaked in connection response"
