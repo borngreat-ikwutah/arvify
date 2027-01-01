@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { AlertCircle, ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './AuthContext';
+import { authClient } from './apiAuth';
 import { ArvifyLogo } from '@/features/landing/components/ArvifyLogo';
 import { sanitizeRedirect } from './authSession';
 
@@ -24,6 +25,25 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: str
 
 const inputClass =
   'w-full min-h-[48px] rounded-2xl border border-landing-border bg-landing-card px-4 text-[15px] text-landing-text placeholder:text-landing-muted/70';
+
+function GoogleSignInButton({ busy, disabled, onGoogle }: { busy: boolean; disabled: boolean; onGoogle: () => void }) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onGoogle}
+        disabled={disabled}
+        className="arvify-landing-btn-secondary flex min-h-[48px] w-full items-center justify-center gap-2.5 px-4 text-[15px] font-semibold disabled:opacity-60"
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+        Continue with Google
+      </button>
+      <div className="flex items-center gap-3 text-[12px] font-medium text-landing-muted" aria-hidden="true">
+        <span className="h-px flex-1 bg-landing-border" /> or with email <span className="h-px flex-1 bg-landing-border" />
+      </div>
+    </>
+  );
+}
 
 function ErrorBanner({ message }: { message: string | null }) {
   if (!message) return null;
@@ -56,6 +76,7 @@ function SignInInner({ redirect }: { redirect: string }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,11 +87,26 @@ function SignInInner({ redirect }: { redirect: string }) {
     if (ok) goToRedirect();
   };
 
+  const handleGoogle = async () => {
+    if (googleBusy) return;
+    clearError();
+    setGoogleBusy(true);
+    try {
+      await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: `${window.location.origin}/app`,
+      });
+    } catch {
+      setGoogleBusy(false);
+    }
+  };
+
 
   return (
     <AuthShell title="Welcome back" subtitle="Sign in to sync your autoships, workflows, and assistants across devices.">
       <div className="space-y-4">
         <ErrorBanner message={error} />
+        <GoogleSignInButton busy={googleBusy} disabled={googleBusy || submitting} onGoogle={handleGoogle} />
         <form onSubmit={handleSubmit} className="space-y-3" noValidate={false}>
           <div>
             <label htmlFor="signin-email" className="mb-1.5 block text-[13px] font-semibold text-landing-heading">
@@ -114,7 +150,7 @@ function SignInInner({ redirect }: { redirect: string }) {
           </div>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || googleBusy}
             className="arvify-landing-btn-primary flex min-h-[48px] w-full items-center justify-center gap-2 px-4 text-[15px] font-semibold disabled:opacity-60"
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
@@ -141,11 +177,12 @@ function SignInInner({ redirect }: { redirect: string }) {
 
 function SignUpInner({ redirect }: { redirect: string }) {
   const goToRedirect = useRedirectOnAuth(redirect);
-  const { signupWithEmail, error } = useAuth();
+  const { signupWithEmail, error, clearError } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,11 +193,26 @@ function SignUpInner({ redirect }: { redirect: string }) {
     if (ok) goToRedirect();
   };
 
+  const handleGoogle = async () => {
+    if (googleBusy) return;
+    clearError();
+    setGoogleBusy(true);
+    try {
+      await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: `${window.location.origin}/app`,
+      });
+    } catch {
+      setGoogleBusy(false);
+    }
+  };
+
 
   return (
     <AuthShell title="Create your account" subtitle="Start with 50 free credits. No card required.">
       <div className="space-y-4">
         <ErrorBanner message={error} />
+        <GoogleSignInButton busy={googleBusy} disabled={googleBusy || submitting} onGoogle={handleGoogle} />
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
             <label htmlFor="signup-name" className="mb-1.5 block text-[13px] font-semibold text-landing-heading">
@@ -190,7 +242,7 @@ function SignUpInner({ redirect }: { redirect: string }) {
               className={inputClass}
             />
           </div>
-          <button type="submit" disabled={submitting} className="arvify-landing-btn-primary flex min-h-[48px] w-full items-center justify-center gap-2 px-4 text-[15px] font-semibold disabled:opacity-60">
+          <button type="submit" disabled={submitting || googleBusy} className="arvify-landing-btn-primary flex min-h-[48px] w-full items-center justify-center gap-2 px-4 text-[15px] font-semibold disabled:opacity-60">
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             Create account
           </button>

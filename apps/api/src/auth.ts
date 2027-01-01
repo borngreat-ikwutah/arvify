@@ -3,6 +3,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { bearer } from 'better-auth/plugins';
 import { getDb, isDbConfigured } from '@arvify/db/client';
 import * as schema from '@arvify/db/schema';
+import { sendWaitlistMail } from './waitlist/mail';
 
 /**
  * Better Auth server instance (replaces Firebase Auth on the API).
@@ -11,6 +12,8 @@ import * as schema from '@arvify/db/schema';
  * Runs on Bun locally and on Cloudflare Workers (no Node-only APIs).
  */
 function createAuth() {
+  const googleClientId = process.env.GOOGLE_CLIENT_ID;
+  const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
   return betterAuth({
     appName: 'Arvify',
     secret: process.env.BETTER_AUTH_SECRET,
@@ -29,7 +32,36 @@ function createAuth() {
         verification: schema.authVerifications,
       },
     }),
-    emailAndPassword: { enabled: true },
+    ...(googleClientId && googleClientSecret
+      ? {
+          socialProviders: {
+            google: {
+              clientId: googleClientId,
+              clientSecret: googleClientSecret,
+            },
+          },
+        }
+      : {}),
+    emailAndPassword: {
+      enabled: true,
+      sendResetPassword: async ({ user, url }) => {
+        const apiKey = process.env.RESEND_API_KEY;
+        const from = process.env.MAIL_FROM;
+        if (!apiKey || !from) {
+          console.warn('[auth] password reset mail not configured; skipping reset email.');
+          return;
+        }
+        const sent = await sendWaitlistMail(
+          { apiKey, from },
+          user.email,
+          'Reset your Arvify password',
+          `We received a request to reset your Arvify password.\n\nOpen this link to choose a new password:\n${url}\n\nIf you did not request this, you can ignore this email.`
+        );
+        if (!sent.ok) {
+          console.error(`[auth] password reset mail failed: provider status ${sent.providerStatus}`);
+        }
+      },
+    },
     // Lets the web Worker verify sessions with an Authorization bearer token
     // instead of the api-domain cookie, which never reaches the web origin.
     plugins: [bearer()],
