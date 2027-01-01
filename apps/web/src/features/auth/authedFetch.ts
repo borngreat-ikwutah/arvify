@@ -2,9 +2,9 @@ import { authClient } from './apiAuth';
 import { API_BASE_URL } from '@/shared/platform/apiClient';
 
 /**
- * Attach the Better Auth bearer token. Web server routes verify it by
- * forwarding the header to the api get-session endpoint. The session
- * cookie lives on the api domain and never reaches this origin.
+ * Attach the Better Auth bearer token so api routes can resolve the
+ * caller directly. The session cookie lives on the api domain and
+ * never reaches this origin.
  */
 export async function authedFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const session = await authClient.getSession();

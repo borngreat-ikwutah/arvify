@@ -25,7 +25,7 @@ import {
   WorkspacePresence,
   WorkspaceActivityItem
 } from '@/shared/types/index';
-import { apiFetch } from './apiClient';
+import { apiFetch, API_BASE_URL } from './apiClient';
 
 function stripUndefinedDeep<T>(val: T): T {
   if (Array.isArray(val)) {
@@ -168,11 +168,12 @@ function subscribeLocal(prefix: string, isDoc: boolean, cb: () => void): () => v
 
 // --- API transport (PR3 workspaces/workflows, PR5 collab/records) --------
 // Transport functions try the api first and mirror returned records
-// into the local cache. On any api failure the original local behavior
-// runs unchanged from cache; nothing here throws beyond what the
-// original local code threw (these functions only ever warned),
-// except acceptInvite, whose definitive api verdicts throw exactly as
-// the pre-deletion server route did.
+// into the local cache (the render source for subscribe* callbacks).
+// Collab/records functions (PR7) have no localStorage fallback: a
+// failed api write is not invented locally. Workspace/workflow
+// transport above/below keeps its PR3 offline-mirror behaviour;
+// vault paths and persistConnectedPlatform/persistWorkflowDoc are
+// local-only by design (no api counterpart).
 
 async function apiRequest(path: string, init: RequestInit): Promise<{ status: number; data: any }> {
   const res = await apiFetch(path, init);
@@ -582,7 +583,6 @@ export async function persistAiAgent(agent: AIAgent, userId: string) {
       }
     };
 
-    let mirrored = false;
     try {
       const headers = { 'Content-Type': 'application/json' };
       let res = await apiRequest('/api/records/agents', {
@@ -608,15 +608,13 @@ export async function persistAiAgent(agent: AIAgent, userId: string) {
             updatedAt: res.data.agent.updatedAt ?? payload.updatedAt
           })
         );
-        mirrored = true;
       } else {
+        // No localStorage fallback: a failed write is not mirrored locally.
         console.warn('persistAiAgent api warning:', res.status, res.data?.error);
       }
     } catch (err) {
       console.warn('persistAiAgent api warning:', err);
     }
-
-    if (!mirrored) mirrorLocal(payload);
   } catch (err) {
     console.warn('persistAiAgent warning:', err);
   }
@@ -628,9 +626,11 @@ export async function removeAiAgent(agentId: string, userId: string) {
       const res = await apiRequest(`/api/records/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' });
       if (res.status !== 200 && res.status !== 404) {
         console.warn('removeAiAgent api warning:', res.status, res.data?.error);
+        return;
       }
     } catch (err) {
       console.warn('removeAiAgent api warning:', err);
+      return;
     }
     deleteLocalDoc(`users/${userId}/ai_agents/${agentId}`);
   } catch (err) {
@@ -646,7 +646,6 @@ export async function persistAiConversation(conv: AiConversation, userId: string
       updatedAt: new Date().toISOString()
     });
 
-    let mirrored = false;
     try {
       const headers = { 'Content-Type': 'application/json' };
       let res = await apiRequest('/api/records/conversations', {
@@ -671,16 +670,11 @@ export async function persistAiConversation(conv: AiConversation, userId: string
             updatedAt: res.data.conversation.updatedAt ?? payload.updatedAt
           })
         );
-        mirrored = true;
       } else {
         console.warn('persistAiConversation api warning:', res.status, res.data?.error);
       }
     } catch (err) {
       console.warn('persistAiConversation api warning:', err);
-    }
-
-    if (!mirrored) {
-      setLocalDoc(`users/${userId}/ai_conversations/${conv.id}`, payload);
     }
   } catch (err) {
     console.warn('persistAiConversation warning:', err);
@@ -693,9 +687,11 @@ export async function removeAiConversation(conversationId: string, userId: strin
       const res = await apiRequest(`/api/records/conversations/${encodeURIComponent(conversationId)}`, { method: 'DELETE' });
       if (res.status !== 200 && res.status !== 404) {
         console.warn('removeAiConversation api warning:', res.status, res.data?.error);
+        return;
       }
     } catch (err) {
       console.warn('removeAiConversation api warning:', err);
+      return;
     }
     deleteLocalDoc(`users/${userId}/ai_conversations/${conversationId}`);
   } catch (err) {
@@ -729,12 +725,12 @@ export async function persistExecutionRun(run: ExecutionRun, userId: string) {
       });
       if (res.status !== 201) {
         console.warn('persistExecutionRun api warning:', res.status, res.data?.error);
+      } else {
+        setLocalDoc(`users/${userId}/execution_runs/${run.id}`, payload);
       }
     } catch (err) {
       console.warn('persistExecutionRun api warning:', err);
     }
-
-    setLocalDoc(`users/${userId}/execution_runs/${run.id}`, payload);
   } catch (err) {
     console.error('Non-critical execution run persistence warning:', err);
   }
@@ -784,7 +780,6 @@ export async function persistKnowledgeDoc(kbDoc: KnowledgeDocument, userId: stri
   };
 
   try {
-    let mirrored = false;
     try {
       const headers = { 'Content-Type': 'application/json' };
       const body = JSON.stringify(boundedPayload);
@@ -810,15 +805,12 @@ export async function persistKnowledgeDoc(kbDoc: KnowledgeDocument, userId: stri
             updatedAt: res.data.knowledgeDoc.updatedAt ?? boundedPayload.updatedAt
           })
         );
-        mirrored = true;
       } else {
         console.warn('persistKnowledgeDoc api warning:', res.status, res.data?.error);
       }
     } catch (err) {
       console.warn('persistKnowledgeDoc api warning:', err);
     }
-
-    if (!mirrored) mirrorLocal(boundedPayload);
   } catch (err) {
     console.warn('persistKnowledgeDoc warning:', err);
   }
@@ -831,9 +823,11 @@ export async function removeKnowledgeDoc(docId: string, userId: string, workspac
       const res = await apiRequest(`/api/records/knowledge-docs/${encodeURIComponent(safeId)}`, { method: 'DELETE' });
       if (res.status !== 200 && res.status !== 404) {
         console.warn('removeKnowledgeDoc api warning:', res.status, res.data?.error);
+        return;
       }
     } catch (err) {
       console.warn('removeKnowledgeDoc api warning:', err);
+      return;
     }
     deleteLocalDoc(`users/${userId}/knowledge_docs/${safeId}`);
     if (workspaceId) {
@@ -846,40 +840,32 @@ export async function removeKnowledgeDoc(docId: string, userId: string, workspac
 
 export async function fetchWorkspaceKnowledgeDocs(workspaceId: string): Promise<KnowledgeDocument[]> {
   try {
-    const localDocs = listCollection<KnowledgeDocument>(`workspaces/${workspaceId}/knowledge_docs`);
-    try {
-      const res = await apiRequest(
-        `/api/records/workspaces/${encodeURIComponent(workspaceId)}/knowledge-docs`,
-        { method: 'GET' }
-      );
-      if (res.status === 200 && Array.isArray(res.data?.knowledgeDocs)) {
-        const byId = new Map<string, KnowledgeDocument>();
-        // Offline-only local docs are unioned in (as in
-        // fetchMemberWorkspaces); api docs win on id collisions.
-        for (const doc of localDocs) byId.set(doc.id, doc);
-        for (const apiDoc of res.data.knowledgeDocs as KnowledgeDocument[]) {
-          const local = byId.get(apiDoc.id);
-          const merged = stripUndefinedDeep({
-            ...(local ?? {}),
-            ...apiDoc,
-            ownerId: apiDoc.ownerId ?? local?.ownerId,
-            updatedAt: apiDoc.updatedAt ?? local?.updatedAt
-          }) as KnowledgeDocument;
-          byId.set(merged.id, merged);
-          setLocalDoc(`workspaces/${workspaceId}/knowledge_docs/${merged.id}`, merged);
-          if (merged.ownerId) {
-            setLocalDoc(`users/${merged.ownerId}/knowledge_docs/${merged.id}`, merged);
-          }
+    const res = await apiRequest(
+      `/api/records/workspaces/${encodeURIComponent(workspaceId)}/knowledge-docs`,
+      { method: 'GET' }
+    );
+    if (res.status === 200 && Array.isArray(res.data?.knowledgeDocs)) {
+      const docs: KnowledgeDocument[] = [];
+      for (const apiDoc of res.data.knowledgeDocs as KnowledgeDocument[]) {
+        const local = getLocalDoc<KnowledgeDocument>(`workspaces/${workspaceId}/knowledge_docs/${apiDoc.id}`);
+        const merged = stripUndefinedDeep({
+          ...(local ?? {}),
+          ...apiDoc,
+          ownerId: apiDoc.ownerId ?? local?.ownerId,
+          updatedAt: apiDoc.updatedAt ?? local?.updatedAt
+        }) as KnowledgeDocument;
+        docs.push(merged);
+        setLocalDoc(`workspaces/${workspaceId}/knowledge_docs/${merged.id}`, merged);
+        if (merged.ownerId) {
+          setLocalDoc(`users/${merged.ownerId}/knowledge_docs/${merged.id}`, merged);
         }
-        return Array.from(byId.values());
       }
-      console.warn('fetchWorkspaceKnowledgeDocs api warning:', res.status, res.data?.error);
-    } catch (err) {
-      console.warn('fetchWorkspaceKnowledgeDocs api warning:', err);
+      return docs;
     }
-    return localDocs;
+    console.warn('fetchWorkspaceKnowledgeDocs api warning:', res.status, res.data?.error);
+    return [];
   } catch (err) {
-    console.warn(`Non-blocking workspace knowledge read warning for workspaces/${workspaceId}/knowledge_docs:`, err);
+    console.warn('fetchWorkspaceKnowledgeDocs api warning:', err);
     return [];
   }
 }
@@ -900,8 +886,9 @@ export async function addMember(
     ...(member.inviteId ? { inviteId: member.inviteId } : {})
   };
 
+  let res: Awaited<ReturnType<typeof apiRequest>>;
   try {
-    const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`, {
+    res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -911,22 +898,20 @@ export async function addMember(
         email: record.email || undefined
       })
     });
-    if ((res.status === 200 || res.status === 201) && res.data?.member) {
-      const apiMember = stripUndefinedDeep({
-        ...record,
-        ...(res.data.member as WorkspaceMemberRecord),
-        inviteId: record.inviteId
-      }) as WorkspaceMemberRecord;
-      setLocalDoc(`workspaces/${workspaceId}/members/${record.uid}`, apiMember);
-      return cloneValue(apiMember);
-    }
-    console.warn('addMember api warning:', res.status, res.data?.error);
   } catch (err) {
     console.warn('addMember api warning:', err);
+    throw new Error('Could not add this member. Please try again.');
   }
-
-  setLocalDoc(`workspaces/${workspaceId}/members/${record.uid}`, record);
-  return cloneValue(record);
+  if ((res.status === 200 || res.status === 201) && res.data?.member) {
+    const apiMember = stripUndefinedDeep({
+      ...record,
+      ...(res.data.member as WorkspaceMemberRecord),
+      inviteId: record.inviteId
+    }) as WorkspaceMemberRecord;
+    setLocalDoc(`workspaces/${workspaceId}/members/${record.uid}`, apiMember);
+    return cloneValue(apiMember);
+  }
+  throw new Error(res.data?.error || `Could not add this member (HTTP ${res.status}).`);
 }
 
 export async function updateMemberRole(
@@ -934,8 +919,9 @@ export async function updateMemberRole(
   uid: string,
   role: WorkspaceInviteRole
 ): Promise<void> {
+  let res: Awaited<ReturnType<typeof apiRequest>>;
   try {
-    const res = await apiRequest(
+    res = await apiRequest(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(uid)}`,
       {
         method: 'PATCH',
@@ -943,48 +929,51 @@ export async function updateMemberRole(
         body: JSON.stringify({ role })
       }
     );
-    if ((res.status === 200) && res.data?.member) {
-      setLocalDoc(
-        `workspaces/${workspaceId}/members/${uid}`,
-        stripUndefinedDeep({ ...(res.data.member as WorkspaceMemberRecord), role })
-      );
-    } else {
-      console.warn('updateMemberRole api warning:', res.status, res.data?.error);
-      patchLocalDoc(`workspaces/${workspaceId}/members/${uid}`, { role });
-    }
   } catch (err) {
     console.warn('updateMemberRole api warning:', err);
-    patchLocalDoc(`workspaces/${workspaceId}/members/${uid}`, { role });
+    throw new Error('Could not update this member. Please try again.');
   }
+  if (res.status === 200 && res.data?.member) {
+    setLocalDoc(
+      `workspaces/${workspaceId}/members/${uid}`,
+      stripUndefinedDeep({ ...(res.data.member as WorkspaceMemberRecord), role })
+    );
+    return;
+  }
+  throw new Error(res.data?.error || 'Could not update this member.');
 }
 
 export async function removeMember(workspaceId: string, uid: string): Promise<void> {
+  let res: Awaited<ReturnType<typeof apiRequest>>;
   try {
-    const res = await apiRequest(
+    res = await apiRequest(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(uid)}`,
       { method: 'DELETE' }
     );
-    if (res.status !== 200 && res.status !== 404) {
-      console.warn('removeMember api warning:', res.status, res.data?.error);
-    }
   } catch (err) {
     console.warn('removeMember api warning:', err);
+    throw new Error('Could not remove this member. Please try again.');
+  }
+  if (res.status !== 200 && res.status !== 404) {
+    throw new Error(res.data?.error || 'Could not remove this member.');
   }
   deleteLocalDoc(`workspaces/${workspaceId}/members/${uid}`);
 }
 
 export async function leaveWorkspace(workspaceId: string, uid: string): Promise<void> {
+  let res: Awaited<ReturnType<typeof apiRequest>>;
   try {
-    const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/leave`, {
+    res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/leave`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({})
     });
-    if (res.status !== 200) {
-      console.warn('leaveWorkspace api warning:', res.status, res.data?.error);
-    }
   } catch (err) {
     console.warn('leaveWorkspace api warning:', err);
+    throw new Error('Could not leave this workspace. Please try again.');
+  }
+  if (res.status !== 200) {
+    throw new Error(res.data?.error || 'Could not leave this workspace.');
   }
   deleteLocalDoc(`workspaces/${workspaceId}/members/${uid}`);
 }
@@ -993,20 +982,16 @@ export async function listMembers(
   workspaceId: string,
   fallbackOwner?: { ownerId?: string; ownerName?: string; createdAt?: string }
 ): Promise<WorkspaceMemberRecord[]> {
-  let members = listCollection<WorkspaceMemberRecord>(`workspaces/${workspaceId}/members`);
-
+  let members: WorkspaceMemberRecord[] = [];
   try {
     const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`, { method: 'GET' });
     if (res.status === 200 && Array.isArray(res.data?.members)) {
-      const byUid = new Map<string, WorkspaceMemberRecord>();
-      // Offline-only local members are unioned in; api members win.
-      for (const local of members) byUid.set(local.uid, local);
       for (const apiMember of res.data.members as WorkspaceMemberRecord[]) {
-        const merged = stripUndefinedDeep({ ...(byUid.get(apiMember.uid) ?? {}), ...apiMember }) as WorkspaceMemberRecord;
-        byUid.set(merged.uid, merged);
+        const local = getLocalDoc<WorkspaceMemberRecord>(`workspaces/${workspaceId}/members/${apiMember.uid}`);
+        const merged = stripUndefinedDeep({ ...(local ?? {}), ...apiMember }) as WorkspaceMemberRecord;
+        members.push(merged);
         setLocalDoc(`workspaces/${workspaceId}/members/${merged.uid}`, merged);
       }
-      members = Array.from(byUid.values());
     } else {
       console.warn('listMembers api warning:', res.status, res.data?.error);
     }
@@ -1027,8 +1012,6 @@ export async function listMembers(
   return members;
 }
 
-const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
 export async function createInvite(
   workspaceId: string,
   params: {
@@ -1039,92 +1022,62 @@ export async function createInvite(
   }
 ): Promise<WorkspaceInvite> {
   const normalizedEmail = params.email.trim().toLowerCase().slice(0, 255);
-
+  let res: Awaited<ReturnType<typeof apiRequest>>;
   try {
-    const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/invites`, {
+    res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/invites`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: normalizedEmail, role: params.role })
     });
-    if ((res.status === 200 || res.status === 201) && res.data?.invite) {
-      const apiInvite = stripUndefinedDeep({
-        ...(res.data.invite as WorkspaceInvite),
-        workspaceId,
-        ...(params.workspaceName ? { workspaceName: params.workspaceName.slice(0, 128) } : {})
-      }) as WorkspaceInvite;
-      setLocalDoc(`workspaces/${workspaceId}/invites/${apiInvite.id}`, apiInvite);
-      return cloneValue(apiInvite);
-    }
-    console.warn('createInvite api warning:', res.status, res.data?.error);
   } catch (err) {
     console.warn('createInvite api warning:', err);
+    throw new Error('Could not create this invitation. Please try again.');
   }
-
-  const inviteId = `inv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  const nowMs = Date.now();
-
-  const inviteDoc: WorkspaceInvite = {
-    id: inviteId,
-    email: normalizedEmail,
-    role: params.role,
-    invitedBy: params.invitedBy,
-    status: 'pending',
-    createdAt: new Date(nowMs).toISOString(),
-    expiresAt: new Date(nowMs + INVITE_TTL_MS).toISOString(),
-    workspaceId,
-    ...(params.workspaceName ? { workspaceName: params.workspaceName.slice(0, 128) } : {})
-  };
-
-  setLocalDoc(`workspaces/${workspaceId}/invites/${inviteId}`, inviteDoc);
-  return cloneValue(inviteDoc);
+  if ((res.status === 200 || res.status === 201) && res.data?.invite) {
+    const apiInvite = stripUndefinedDeep({
+      ...(res.data.invite as WorkspaceInvite),
+      workspaceId,
+      ...(params.workspaceName ? { workspaceName: params.workspaceName.slice(0, 128) } : {})
+    }) as WorkspaceInvite;
+    setLocalDoc(`workspaces/${workspaceId}/invites/${apiInvite.id}`, apiInvite);
+    return cloneValue(apiInvite);
+  }
+  throw new Error(res.data?.error || `Could not create this invitation (HTTP ${res.status}).`);
 }
 
 export async function listInvites(workspaceId: string): Promise<WorkspaceInvite[]> {
-  const readLocal = (): WorkspaceInvite[] =>
-    listEntries(`workspaces/${workspaceId}/invites`)
-      .map(({ path, value }) => {
-        const invite = value as WorkspaceInvite;
-        return { ...invite, id: invite.id || path.split('/').pop() || invite.id };
-      })
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
   try {
     const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/invites`, { method: 'GET' });
     if (res.status === 200 && Array.isArray(res.data?.invites)) {
-      const byId = new Map<string, WorkspaceInvite>();
-      for (const local of readLocal()) byId.set(local.id, local);
+      const invites: WorkspaceInvite[] = [];
       for (const apiInvite of res.data.invites as WorkspaceInvite[]) {
-        const merged = stripUndefinedDeep({
-          ...(byId.get(apiInvite.id) ?? {}),
-          ...apiInvite,
-          workspaceId
-        }) as WorkspaceInvite;
-        byId.set(merged.id, merged);
+        const merged = stripUndefinedDeep({ ...apiInvite, workspaceId }) as WorkspaceInvite;
+        invites.push(merged);
         setLocalDoc(`workspaces/${workspaceId}/invites/${merged.id}`, merged);
       }
-      return Array.from(byId.values()).sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
+      return invites.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
     console.warn('listInvites api warning:', res.status, res.data?.error);
+    return [];
   } catch (err) {
     console.warn('listInvites api warning:', err);
+    return [];
   }
-
-  return readLocal();
 }
 
 export async function revokeInvite(workspaceId: string, inviteId: string): Promise<void> {
+  let res: Awaited<ReturnType<typeof apiRequest>>;
   try {
-    const res = await apiRequest(
+    res = await apiRequest(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/invites/${encodeURIComponent(inviteId)}`,
       { method: 'DELETE' }
     );
-    if (res.status !== 200 && res.status !== 404) {
-      console.warn('revokeInvite api warning:', res.status, res.data?.error);
-    }
   } catch (err) {
     console.warn('revokeInvite api warning:', err);
+    throw new Error('Could not revoke this invitation. Please try again.');
+  }
+  if (res.status !== 200 && res.status !== 404) {
+    throw new Error(res.data?.error || 'Could not revoke this invitation.');
   }
   patchLocalDoc(`workspaces/${workspaceId}/invites/${inviteId}`, { status: 'revoked' });
 }
@@ -1134,55 +1087,24 @@ export async function acceptInvite(
   inviteId: string,
   user: { uid: string; displayName: string; email: string }
 ): Promise<WorkspaceMemberRecord> {
-  // Api first. A definitive api error response (email mismatch, expired,
-  // already accepted) is thrown as-is, exactly as the pre-deletion
-  // server route behaved; only a network failure falls back to the
-  // local-cache checks below.
-  let definitiveError: string | null = null;
+  let res: Awaited<ReturnType<typeof apiRequest>>;
   try {
-    const res = await apiRequest('/api/invites/accept', {
+    res = await apiRequest('/api/invites/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workspaceId, inviteId, displayName: user.displayName })
     });
-    if ((res.status === 200 || res.status === 201) && res.data?.member) {
-      const member = res.data.member as WorkspaceMemberRecord;
-      setLocalDoc(`workspaces/${workspaceId}/members/${member.uid}`, member);
-      patchLocalDoc(`workspaces/${workspaceId}/invites/${inviteId}`, { status: 'accepted' });
-      return cloneValue(member);
-    }
-    if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404 || res.status === 409 || res.status === 410) {
-      definitiveError = res.data?.error || `Failed to accept invitation (HTTP ${res.status}).`;
-    } else {
-      console.warn('acceptInvite api warning:', res.status, res.data?.error);
-    }
   } catch (err) {
-    if (!(err instanceof TypeError)) throw err;
     console.warn('acceptInvite api warning:', err);
+    throw new Error('Could not accept this invitation. Please try again.');
   }
-  if (definitiveError) throw new Error(definitiveError);
-
-  const invite = getLocalDoc<WorkspaceInvite>(`workspaces/${workspaceId}/invites/${inviteId}`);
-  if (!invite) {
-    throw new Error('Invitation not found.');
+  if ((res.status === 200 || res.status === 201) && res.data?.member) {
+    const member = res.data.member as WorkspaceMemberRecord;
+    setLocalDoc(`workspaces/${workspaceId}/members/${member.uid}`, member);
+    patchLocalDoc(`workspaces/${workspaceId}/invites/${inviteId}`, { status: 'accepted' });
+    return cloneValue(member);
   }
-  if (invite.status !== 'pending') {
-    throw new Error('This invitation is no longer pending.');
-  }
-  if (invite.expiresAt && new Date(invite.expiresAt).getTime() <= Date.now()) {
-    throw new Error('This invitation has expired.');
-  }
-
-  const member = await addMember(workspaceId, {
-    uid: user.uid,
-    role: invite.role,
-    addedBy: invite.invitedBy,
-    displayName: user.displayName,
-    email: user.email,
-    inviteId: invite.id
-  });
-  patchLocalDoc(`workspaces/${workspaceId}/invites/${inviteId}`, { status: 'accepted' });
-  return member;
+  throw new Error(res.data?.error || `Failed to accept invitation (HTTP ${res.status}).`);
 }
 
 export async function fetchMemberWorkspaces(uid: string): Promise<ProjectWorkspace[]> {
@@ -1235,37 +1157,19 @@ export async function listPendingInvitesForEmail(email: string): Promise<Workspa
   if (!email) return [];
   const normalized = email.trim().toLowerCase();
   const now = Date.now();
-
-  const readLocalPending = (): WorkspaceInvite[] =>
-    scanEntries()
-      .filter(({ path }) => /^workspaces\/[^/]+\/invites\/[^/]+$/.test(path))
-      .map(({ value }) => value as WorkspaceInvite)
-      .filter(
-        (invite) =>
-          invite &&
-          invite.status === 'pending' &&
-          (invite.email || '').trim().toLowerCase() === normalized &&
-          (!invite.expiresAt || new Date(invite.expiresAt).getTime() > now)
-      )
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
   try {
     const res = await apiRequest('/api/invites/pending', { method: 'GET' });
     if (res.status === 200 && Array.isArray(res.data?.invites)) {
-      const byId = new Map<string, WorkspaceInvite>();
-      for (const local of readLocalPending()) byId.set(local.id, local);
+      const invites: WorkspaceInvite[] = [];
       for (const apiInvite of res.data.invites as WorkspaceInvite[]) {
         if (!apiInvite?.id) continue;
-        const merged = stripUndefinedDeep({
-          ...(byId.get(apiInvite.id) ?? {}),
-          ...apiInvite
-        }) as WorkspaceInvite;
-        byId.set(merged.id, merged);
+        const merged = stripUndefinedDeep({ ...apiInvite }) as WorkspaceInvite;
+        invites.push(merged);
         if (merged.workspaceId) {
           setLocalDoc(`workspaces/${merged.workspaceId}/invites/${merged.id}`, merged);
         }
       }
-      return Array.from(byId.values())
+      return invites
         .filter(
           (invite) =>
             invite.status === 'pending' &&
@@ -1275,11 +1179,11 @@ export async function listPendingInvitesForEmail(email: string): Promise<Workspa
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
     console.warn('listPendingInvitesForEmail api warning:', res.status, res.data?.error);
+    return [];
   } catch (err) {
     console.warn('listPendingInvitesForEmail api warning:', err);
+    return [];
   }
-
-  return readLocalPending();
 }
 
 // --- Sharing & public reads ----------------------------------------------
@@ -1434,7 +1338,15 @@ export async function upsertWorkspacePresence(
       lastActiveAt: presence.lastActiveAt || new Date().toISOString()
     });
 
-    let mirrored = false;
+    // Primary path: the per-workspace realtime socket (the DO echoes the
+    // upsert to every socket, including this one, which mirrors it into
+    // the local cache). REST PUT remains only for the no-socket window
+    // (initial connect / reconnect backoff), so heartbeats never break.
+    const mgr = realtimeManagers.get(workspaceId);
+    if (mgr?.ws && mgr.ws.readyState === WebSocket.OPEN) {
+      mgr.ws.send(JSON.stringify({ type: 'presence', presence: payload }));
+      return;
+    }
     try {
       const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/presence`, {
         method: 'PUT',
@@ -1446,16 +1358,11 @@ export async function upsertWorkspacePresence(
           `workspaces/${workspaceId}/presence/${presence.uid}`,
           stripUndefinedDeep({ ...payload, ...(res.data.presence as WorkspacePresence) })
         );
-        mirrored = true;
       } else {
         console.warn('upsertWorkspacePresence api warning:', res.status, res.data?.error);
       }
     } catch (err) {
       console.warn('upsertWorkspacePresence api warning:', err);
-    }
-
-    if (!mirrored) {
-      setLocalDoc(`workspaces/${workspaceId}/presence/${presence.uid}`, payload);
     }
   } catch {
     // Non-blocking presence update
@@ -1465,16 +1372,21 @@ export async function upsertWorkspacePresence(
 export async function removeWorkspacePresence(workspaceId: string, uid: string): Promise<void> {
   if (!workspaceId || !uid) return;
   try {
-    try {
-      const res = await apiRequest(
-        `/api/workspaces/${encodeURIComponent(workspaceId)}/presence/${encodeURIComponent(uid)}`,
-        { method: 'DELETE' }
-      );
-      if (res.status !== 200 && res.status !== 404) {
-        console.warn('removeWorkspacePresence api warning:', res.status, res.data?.error);
+    const mgr = realtimeManagers.get(workspaceId);
+    if (mgr?.ws && mgr.ws.readyState === WebSocket.OPEN) {
+      mgr.ws.send(JSON.stringify({ type: 'leave' }));
+    } else {
+      try {
+        const res = await apiRequest(
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/presence/${encodeURIComponent(uid)}`,
+          { method: 'DELETE' }
+        );
+        if (res.status !== 200 && res.status !== 404) {
+          console.warn('removeWorkspacePresence api warning:', res.status, res.data?.error);
+        }
+      } catch (err) {
+        console.warn('removeWorkspacePresence api warning:', err);
       }
-    } catch (err) {
-      console.warn('removeWorkspacePresence api warning:', err);
     }
     deleteLocalDoc(`workspaces/${workspaceId}/presence/${uid}`);
   } catch {
@@ -1483,42 +1395,186 @@ export async function removeWorkspacePresence(workspaceId: string, uid: string):
 }
 
 /**
- * Polling reads over D1 until PR7 decides on realtime (structure plan
- * PR5). Each poll mirrors api rows into the local cache, which drives
- * the existing subscribeLocal callbacks; api failures keep the last
- * cached rows.
+ * Realtime transport (PR7): one WebSocket per workspace to the api
+ * Durable Object, replacing the former 5s polling loops. Socket
+ * messages mirror into the same local cache the subscribeLocal
+ * callbacks render from, so subscribe signatures are unchanged.
+ * Initial state is the socket snapshot plus one REST GET round.
+ * While the socket is down (connect failure / reconnect backoff) a
+ * single slow REST poll per workspace keeps the UI current; it stops
+ * as soon as the socket opens. Reconnect uses exponential backoff
+ * with jitter and a fresh ticket per attempt (tickets live 60s).
  */
-const COLLAB_POLL_MS = 5000;
+const FALLBACK_POLL_MS = 15_000;
 
-function pollCollabCollection(
-  workspaceId: string,
-  segment: 'presence' | 'activity',
-  apply: (rows: Array<Record<string, any>>) => void
-): () => void {
-  let stopped = false;
-  const poll = async () => {
-    if (stopped) return;
-    try {
-      const res = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/${segment}`, { method: 'GET' });
-      if (stopped) return;
-      if (res.status === 200) {
-        const rows = (segment === 'presence' ? res.data?.presence : res.data?.activity) as
-          | Array<Record<string, any>>
-          | undefined;
-        if (Array.isArray(rows)) apply(rows);
-      } else {
-        console.warn(`poll ${segment} api warning:`, res.status, res.data?.error);
-      }
-    } catch (err) {
-      console.warn(`poll ${segment} api warning:`, err);
+interface RealtimeManager {
+  ws: WebSocket | null;
+  refs: number;
+  closed: boolean;
+  retryMs: number;
+  reconnectTimer: ReturnType<typeof setTimeout> | null;
+  fallbackTimer: ReturnType<typeof setInterval> | null;
+}
+
+const realtimeManagers = new Map<string, RealtimeManager>();
+
+function applyPresenceRows(workspaceId: string, rows: Array<Record<string, any>>, authoritative: boolean) {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const uid = String(row.uid ?? '');
+    if (!uid) continue;
+    seen.add(uid);
+    setLocalDoc(`workspaces/${workspaceId}/presence/${uid}`, row);
+  }
+  if (authoritative) {
+    // Presence is ephemeral; the authoritative list drops departed rows.
+    for (const { path } of listEntries(`workspaces/${workspaceId}/presence`)) {
+      const uid = path.split('/').pop() ?? '';
+      if (uid && !seen.has(uid)) deleteLocalDoc(path);
     }
-  };
-  void poll();
-  const timer = setInterval(() => void poll(), COLLAB_POLL_MS);
-  return () => {
-    stopped = true;
-    clearInterval(timer);
-  };
+  }
+}
+
+function applyActivityRows(workspaceId: string, rows: Array<Record<string, any>>) {
+  for (const row of rows) {
+    const id = String(row.id ?? '');
+    if (!id) continue;
+    setLocalDoc(`workspaces/${workspaceId}/activity/${id}`, row);
+  }
+}
+
+async function fetchCollabRest(workspaceId: string): Promise<void> {
+  try {
+    const [presRes, actRes] = await Promise.all([
+      apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/presence`, { method: 'GET' }),
+      apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/activity`, { method: 'GET' })
+    ]);
+    if (presRes.status === 200 && Array.isArray(presRes.data?.presence)) {
+      applyPresenceRows(workspaceId, presRes.data.presence as Array<Record<string, any>>, true);
+    }
+    if (actRes.status === 200 && Array.isArray(actRes.data?.activity)) {
+      applyActivityRows(workspaceId, actRes.data.activity as Array<Record<string, any>>);
+    }
+  } catch (err) {
+    console.warn('collab realtime REST sync warning:', err);
+  }
+}
+
+function startFallbackPoll(workspaceId: string, mgr: RealtimeManager) {
+  if (mgr.fallbackTimer || mgr.closed) return;
+  void fetchCollabRest(workspaceId);
+  mgr.fallbackTimer = setInterval(() => void fetchCollabRest(workspaceId), FALLBACK_POLL_MS);
+}
+
+function stopFallbackPoll(mgr: RealtimeManager) {
+  if (mgr.fallbackTimer) clearInterval(mgr.fallbackTimer);
+  mgr.fallbackTimer = null;
+}
+
+function scheduleReconnect(workspaceId: string, mgr: RealtimeManager) {
+  if (mgr.closed || mgr.reconnectTimer) return;
+  const delay = mgr.retryMs + Math.floor(Math.random() * 250);
+  mgr.retryMs = Math.min(mgr.retryMs * 2, 30_000);
+  mgr.reconnectTimer = setTimeout(() => {
+    mgr.reconnectTimer = null;
+    void connectRealtime(workspaceId, mgr);
+  }, delay);
+}
+
+async function connectRealtime(workspaceId: string, mgr: RealtimeManager): Promise<void> {
+  if (mgr.closed || mgr.ws) return;
+  try {
+    const ticketRes = await apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/realtime-ticket`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    if (mgr.closed) return;
+    if (ticketRes.status !== 200 || typeof ticketRes.data?.ticket !== 'string') {
+      throw new Error(`realtime ticket failed (HTTP ${ticketRes.status})`);
+    }
+    const wsBase = API_BASE_URL.replace(/^http/, 'ws');
+    const socket = new WebSocket(
+      `${wsBase}/api/workspaces/${encodeURIComponent(workspaceId)}/realtime?ticket=${encodeURIComponent(ticketRes.data.ticket)}`
+    );
+    mgr.ws = socket;
+    socket.onopen = () => {
+      mgr.retryMs = 1000;
+      stopFallbackPoll(mgr);
+    };
+    socket.onmessage = (event) => {
+      let msg: Record<string, any>;
+      try {
+        msg = JSON.parse(String(event.data)) as Record<string, any>;
+      } catch {
+        return;
+      }
+      if (msg.type === 'snapshot') {
+        if (Array.isArray(msg.presence)) applyPresenceRows(workspaceId, msg.presence, true);
+        if (Array.isArray(msg.activity)) applyActivityRows(workspaceId, msg.activity);
+      } else if (msg.type === 'presence:upsert' && msg.presence) {
+        applyPresenceRows(workspaceId, [msg.presence], false);
+      } else if (msg.type === 'presence:remove' && typeof msg.uid === 'string') {
+        deleteLocalDoc(`workspaces/${workspaceId}/presence/${msg.uid}`);
+      } else if (msg.type === 'activity' && msg.activity) {
+        applyActivityRows(workspaceId, [msg.activity]);
+      }
+    };
+    socket.onclose = () => {
+      if (mgr.ws === socket) mgr.ws = null;
+      if (mgr.closed) return;
+      startFallbackPoll(workspaceId, mgr);
+      scheduleReconnect(workspaceId, mgr);
+    };
+    socket.onerror = () => {
+      try {
+        socket.close();
+      } catch {
+        // onclose schedules the reconnect
+      }
+    };
+  } catch (err) {
+    console.warn('collab realtime connect warning:', err);
+    if (!mgr.closed) {
+      startFallbackPoll(workspaceId, mgr);
+      scheduleReconnect(workspaceId, mgr);
+    }
+  }
+}
+
+function acquireRealtime(workspaceId: string): RealtimeManager {
+  let mgr = realtimeManagers.get(workspaceId);
+  if (!mgr) {
+    mgr = {
+      ws: null,
+      refs: 0,
+      closed: false,
+      retryMs: 1000,
+      reconnectTimer: null,
+      fallbackTimer: null
+    };
+    realtimeManagers.set(workspaceId, mgr);
+    void fetchCollabRest(workspaceId);
+    void connectRealtime(workspaceId, mgr);
+  }
+  mgr.refs += 1;
+  return mgr;
+}
+
+function releaseRealtime(workspaceId: string, mgr: RealtimeManager) {
+  mgr.refs -= 1;
+  if (mgr.refs > 0) return;
+  mgr.closed = true;
+  stopFallbackPoll(mgr);
+  if (mgr.reconnectTimer) clearTimeout(mgr.reconnectTimer);
+  mgr.reconnectTimer = null;
+  try {
+    mgr.ws?.close();
+  } catch {
+    // Already closing
+  }
+  mgr.ws = null;
+  realtimeManagers.delete(workspaceId);
 }
 
 export function subscribeWorkspacePresence(
@@ -1526,21 +1582,7 @@ export function subscribeWorkspacePresence(
   onUpdate: (list: WorkspacePresence[]) => void
 ): () => void {
   if (!workspaceId) return () => {};
-  const stopPoll = pollCollabCollection(workspaceId, 'presence', (rows) => {
-    const seen = new Set<string>();
-    for (const row of rows) {
-      const uid = String(row.uid ?? '');
-      if (!uid) continue;
-      seen.add(uid);
-      setLocalDoc(`workspaces/${workspaceId}/presence/${uid}`, row);
-    }
-    // Presence is ephemeral and the api list is the recent-window
-    // authority: drop local rows the api no longer reports.
-    for (const { path } of listEntries(`workspaces/${workspaceId}/presence`)) {
-      const uid = path.split('/').pop() ?? '';
-      if (uid && !seen.has(uid)) deleteLocalDoc(path);
-    }
-  });
+  const mgr = acquireRealtime(workspaceId);
   const unsubscribe = subscribeLocal(`workspaces/${workspaceId}/presence`, false, () => {
     const fiveMinsAgo = Date.now() - 5 * 60 * 1000;
     const items = listCollection<WorkspacePresence>(`workspaces/${workspaceId}/presence`).filter((p) => {
@@ -1550,8 +1592,8 @@ export function subscribeWorkspacePresence(
     onUpdate(items);
   });
   return () => {
-    stopPoll();
     unsubscribe();
+    releaseRealtime(workspaceId, mgr);
   };
 }
 
@@ -1597,11 +1639,9 @@ export async function logWorkspaceActivity(
     console.warn('logWorkspaceActivity api warning:', err);
   }
 
-  try {
-    setLocalDoc(`workspaces/${workspaceId}/activity/${id}`, entry);
-  } catch {
-    // Non-blocking activity log
-  }
+  // No localStorage fallback: a failed POST does not invent a feed row.
+  // The returned entry is only the caller's optimistic shape (callers
+  // ignore it); the socket broadcast / REST list are the feed source.
   return cloneValue(entry);
 }
 
@@ -1610,13 +1650,7 @@ export function subscribeWorkspaceActivity(
   onUpdate: (items: WorkspaceActivityItem[]) => void
 ): () => void {
   if (!workspaceId) return () => {};
-  const stopPoll = pollCollabCollection(workspaceId, 'activity', (rows) => {
-    for (const row of rows) {
-      const id = String(row.id ?? '');
-      if (!id) continue;
-      setLocalDoc(`workspaces/${workspaceId}/activity/${id}`, row);
-    }
-  });
+  const mgr = acquireRealtime(workspaceId);
   const unsubscribe = subscribeLocal(`workspaces/${workspaceId}/activity`, false, () => {
     const items = listCollection<WorkspaceActivityItem>(`workspaces/${workspaceId}/activity`)
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
@@ -1624,8 +1658,8 @@ export function subscribeWorkspaceActivity(
     onUpdate(items);
   });
   return () => {
-    stopPoll();
     unsubscribe();
+    releaseRealtime(workspaceId, mgr);
   };
 }
 

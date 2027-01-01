@@ -15,6 +15,13 @@ database_name = "arvify-db"
 database_id = "98e9fc95-4e0f-4c6b-91b6-08a9213b7d79"
 migrations_dir = "db/migrations"
 
+[durable_objects]
+bindings = [{ name = "REALTIME", class_name = "WorkspaceRealtime" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WorkspaceRealtime"]
+
 # Non-secret vars. Update the URLs after the first deploy prints the
 # workers.dev hostnames, and set WEB_ORIGIN to the deployed web origin.
 [vars]

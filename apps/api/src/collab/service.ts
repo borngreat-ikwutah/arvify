@@ -75,6 +75,8 @@ export interface CollabService {
     input: CreateActivityBody
   ): Promise<ActivityDto>;
   listActivity(caller: CollabCaller, workspaceId: string): Promise<ActivityDto[]>;
+  /** Membership gate for realtime ticket issuance and socket upgrade (PR7). */
+  assertWorkspaceMember(caller: CollabCaller, workspaceId: string): Promise<void>;
 }
 
 export function createCollabService(db: Database): CollabService {
@@ -403,6 +405,10 @@ export function createCollabService(db: Database): CollabService {
     return repo.listActivity(workspace.id, 40);
   }
 
+  async function assertWorkspaceMember(caller: CollabCaller, workspaceId: string): Promise<void> {
+    await requireMember(caller, workspaceId);
+  }
+
   return {
     listMembers,
     getMember,
@@ -419,6 +425,7 @@ export function createCollabService(db: Database): CollabService {
     listPresence,
     removePresence,
     createActivity,
-    listActivity
+    listActivity,
+    assertWorkspaceMember
   };
 }

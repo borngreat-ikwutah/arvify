@@ -873,7 +873,9 @@ function DevMatrixApp() {
     };
 
     sendPresence();
-    const intervalId = window.setInterval(sendPresence, 45_000);
+    // Over the realtime socket when connected (REST PUT only while the
+    // socket is down); 30s keepalive matches the DO stale-prune window.
+    const intervalId = window.setInterval(sendPresence, 30_000);
     return () => {
       window.clearInterval(intervalId);
       removeWorkspacePresence(activeWorkspace.id, user.id);
