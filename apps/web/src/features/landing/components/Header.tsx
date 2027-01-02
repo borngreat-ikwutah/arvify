@@ -32,7 +32,6 @@ interface HeaderProps {
   isSignedIn: boolean;
   userName: string;
   credits: number;
-  onOpenSignIn: () => void;
   onSignOut: () => void;
   onNavigate: (path: string) => void;
 }
@@ -45,7 +44,6 @@ export function Header({
   isSignedIn,
   userName,
   credits,
-  onOpenSignIn,
   onSignOut,
   onNavigate,
 }: HeaderProps) {
@@ -78,10 +76,16 @@ export function Header({
     onNavigate(href);
   };
 
-  const handleStartBuilding = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  // Waitlist first: on the home page, scroll to the waitlist section;
+  // everywhere else, go to the dedicated waitlist page.
+  const handleJoinWaitlist = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
     setDrawerOpen(false);
-    onNavigate('/app');
+    if (currentPath === '/') {
+      document.getElementById('waitlist')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      onNavigate('/waitlist');
+    }
   };
 
   const avatarInitial = userName.trim().charAt(0).toUpperCase() || 'A';
@@ -95,7 +99,7 @@ export function Header({
             href="/"
             onClick={(e) => handleNavClick(e, '/')}
             className="inline-flex min-h-[44px] items-center rounded-full focus-visible:outline-landing-focus shrink-0"
-            aria-label="Arvify home"
+            aria-label="Arvify by Feghe home"
           >
             <ArvifyLogo />
           </a>
@@ -150,7 +154,7 @@ export function Header({
             </button>
 
             {/* Credits pill & avatar ONLY when signed in */}
-            {isSignedIn ? (
+            {isSignedIn && (
               <div className="hidden sm:flex items-center gap-2 shrink-0">
                 <span className="inline-flex min-h-[34px] items-center rounded-full bg-landing-panel-soft px-3 text-xs font-semibold text-landing-text whitespace-nowrap tabular-nums">
                   {credits} credits
@@ -165,23 +169,14 @@ export function Header({
                   {avatarInitial}
                 </button>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenSignIn}
-                className="hidden sm:inline-flex min-h-[44px] items-center justify-center rounded-full px-3 text-sm font-semibold text-landing-text hover:bg-landing-panel-soft transition-colors whitespace-nowrap shrink-0"
-              >
-                Sign in
-              </button>
             )}
 
             <a
-              href="/app"
-              onClick={handleStartBuilding}
+              href="#waitlist"
+              onClick={handleJoinWaitlist}
               className="arvify-landing-btn-primary hidden md:inline-flex min-h-[42px] items-center justify-center rounded-full px-4 xl:px-5 text-[13.5px] xl:text-sm font-semibold whitespace-nowrap shrink-0"
             >
-              <span className="xl:hidden">Start free</span>
-              <span className="hidden xl:inline">Start building free</span>
+              Join the waitlist
             </a>
 
             {/* Mobile & tablet portrait menu drawer button */}
@@ -292,24 +287,12 @@ export function Header({
             </nav>
 
             <div className="mt-auto flex flex-col gap-3 border-t border-landing-border pt-5">
-              {!isSignedIn && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDrawerOpen(false);
-                    onOpenSignIn();
-                  }}
-                  className="arvify-landing-btn-secondary flex min-h-[44px] w-full items-center justify-center rounded-full px-4 text-sm font-semibold"
-                >
-                  Sign in
-                </button>
-              )}
               <a
-                href="/app"
-                onClick={handleStartBuilding}
+                href="#waitlist"
+                onClick={handleJoinWaitlist}
                 className="arvify-landing-btn-primary flex min-h-[44px] w-full items-center justify-center rounded-full px-5 text-sm font-semibold"
               >
-                Start building free
+                Join the waitlist
               </a>
             </div>
           </div>

@@ -1231,7 +1231,7 @@ export function Footer({ onNavigate }: { onNavigate: (path: string) => void }) {
       </div>
 
       <div className="mx-auto mt-7 max-w-[1160px] border-t border-landing-border pt-5 text-[14px] text-landing-muted">
-        <p>© {year} Arvify. Build, convert, and share AI workflows safely.</p>
+        <p>© {year} Arvify by Feghe. Build, convert, and share AI workflows safely.</p>
       </div>
     </footer>
   );

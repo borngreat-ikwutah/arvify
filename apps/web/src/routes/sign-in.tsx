@@ -5,7 +5,7 @@ import { getCurrentUserOnce, sanitizeRedirect } from '@/features/auth/authSessio
 
 export const Route = createFileRoute('/sign-in')({
   ssr: false,
-  head: () => landingHead('Sign in · Arvify', 'Sign in to sync your autoships, workflows, and assistants across devices.'),
+  head: () => landingHead('Sign in · Arvify by Feghe', 'Sign in to sync your autoships, workflows, and assistants across devices.'),
   validateSearch: (search: Record<string, unknown>) => ({
     redirect: sanitizeRedirect(search.redirect, '/app'),
   }),
