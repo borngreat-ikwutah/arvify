@@ -16,7 +16,9 @@ import {
 } from './components/LandingSections';
 import { SubpageBreadcrumb, SubpageNextSteps } from './components/HomePillars';
 import { WaitlistSection } from './components/WaitlistSection';
-import { StudioPreviewSection } from './components/StudioPreviewSection';
+import { FeatureSplit } from './components/FeatureSplit';
+import workspaceDesk from './assets/workspace-desk-spiske.jpg';
+import campusGlass from './assets/campus-glass-vienna.jpg';
 import { SearchModal } from './components/Modals';
 import { AuthProvider, useAuth } from '@/features/auth/AuthContext';
 import { getBalance, setActiveCreditsUser, subscribeCredits } from '@/features/credits/creditsService';
@@ -191,10 +193,28 @@ function LandingPageInner({ currentPath = '/' }: { currentPath?: string }) {
         return (
           <>
             <HeroSection />
-            <HowItWorksSection />
-            <ConvertSection />
-            <StudioPreviewSection />
-            <SafeSharingSection />
+            <FeatureSplit
+              id="how"
+              heading="Plain English in. Working workflow out."
+              body="Describe the automation you want. Arvify builds the steps, connects your apps, and keeps keys private inside your autoship."
+              imageSrc={workspaceDesk}
+              imageAlt="A closed laptop and mouse on a wooden desk"
+              credit="Photo: Markus Spiske via StockSnap (CC0)"
+              linkLabel="See how it works"
+              linkHref="/how-it-works"
+              onNavigate={handleNavigate}
+            />
+            <FeatureSplit
+              reverse
+              heading="Share the workflow. Not the keys."
+              body="Forking copies the steps only. Secret scanning runs before you publish, so credentials never travel with the file."
+              imageSrc={campusGlass}
+              imageAlt="A glass campus building with trees, reflecting the sky"
+              credit="Photo: Ian Ehm via Wikimedia Commons (CC BY 4.0)"
+              linkLabel="How safe sharing works"
+              linkHref="/safe-sharing"
+              onNavigate={handleNavigate}
+            />
             <WaitlistSection />
           </>
         );
