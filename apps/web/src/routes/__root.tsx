@@ -22,7 +22,7 @@ export const Route = createRootRoute({
       { property: 'og:description', content: DESCRIPTION },
       { property: 'og:type', content: 'website' },
       { property: 'og:site_name', content: SITE_NAME },
-      { property: 'og:url', content: `${SITE_URL}/waitlist` },
+      { property: 'og:url', content: `${SITE_URL}/` },
       { property: 'og:image', content: `${SITE_URL}/og-image.jpg` },
       { property: 'og:image:alt', content: TITLE },
       { property: 'og:image:width', content: '1200' },

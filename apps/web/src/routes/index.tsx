@@ -1,9 +1,17 @@
-import { createFileRoute, redirect } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
+import { LandingPage } from '@/features/landing/LandingPage';
+import { landingHead, SITE_URL } from '@/features/landing/routeMeta';
 
-// `/` redirects to the canonical waitlist URL (see routes/waitlist.tsx).
+const DESCRIPTION =
+  'Create AI workflows in plain English, move them between tools like Make and n8n, and share them safely without sharing your API keys.';
+
+// `/` is the landing page (waitlist-first; see features/landing).
+// The dedicated waitlist page stays at /waitlist.
 export const Route = createFileRoute('/')({
-  beforeLoad: () => {
-    throw redirect({ to: '/waitlist', statusCode: 301 });
-  },
-  component: () => null,
+  ssr: false,
+  head: () =>
+    landingHead('Arvify by Feghe — Build, Convert & Share AI Workflows Safely', DESCRIPTION, {
+      canonical: `${SITE_URL}/`,
+    }),
+  component: () => <LandingPage currentPath="/" />,
 });
