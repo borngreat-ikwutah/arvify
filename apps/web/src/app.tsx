@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { AuthProvider, useAuth } from './features/auth/AuthContext';
 import { apiFetch } from './shared/platform/apiClient';
 import { AuthModal } from './features/auth/AuthModal';
@@ -135,8 +136,18 @@ import {
 function DevMatrixApp() {
   const { user, userProfile, loading: authLoading, logout } = useAuth();
 
-  // Navigation State (Default to Automation-First Dashboard)
-  const [activeSection, setActiveSection] = useState<string>('dashboard');
+  // Navigation state lives in the URL so reload, deep links and back/forward work (HIG: wayfinding).
+  const search = useSearch({ from: '/app' });
+  const navigate = useNavigate({ from: '/app' });
+  const activeSection = search.section ?? 'dashboard';
+  const setActiveSection = React.useCallback(
+    (section: string) => {
+      if (section !== activeSection) {
+        navigate({ search: (prev) => ({ ...prev, section }) });
+      }
+    },
+    [activeSection, navigate]
+  );
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isGuestBannerDismissed, setIsGuestBannerDismissed] = useState(false);
   const [isGuestSaveModalOpen, setIsGuestSaveModalOpen] = useState(false);
