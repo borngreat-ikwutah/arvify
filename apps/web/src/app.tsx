@@ -47,6 +47,8 @@ import { generateHash, commitChanges, generateInitialsAvatar } from './features/
 
 import { Sidebar } from './shared/layout/Sidebar';
 import { Header } from './shared/layout/Header';
+import { SyncStatusBanner } from './shared/layout/SyncStatusBanner';
+import { Toast } from './shared/layout/Toast';
 import { RightContextPanel } from './shared/layout/RightContextPanel';
 import { CommandPaletteModal } from './shared/layout/CommandPaletteModal';
 import {
@@ -149,7 +151,6 @@ function DevMatrixApp() {
     [activeSection, navigate]
   );
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [isGuestBannerDismissed, setIsGuestBannerDismissed] = useState(false);
   const [isGuestSaveModalOpen, setIsGuestSaveModalOpen] = useState(false);
 
   // Layout states: Three-zone application layout (LangSmith / LangGraph inspired)
@@ -1875,58 +1876,7 @@ function DevMatrixApp() {
         />
 
         {/* Cloud Sync & Dismissible Guest Mode Banner */}
-        {(user || !isGuestBannerDismissed) && (
-          <div
-            className={`px-3 sm:px-6 py-2 backdrop-blur-xs border-b flex flex-wrap items-center justify-between gap-2 text-xs transition-colors ${
-              user
-                ? 'bg-[#f5f0e7]/90 dark:bg-[#161e16]/90 border-[#e5dcd0] dark:border-[#243023] text-[#50584b] dark:text-[#a3b2a0]'
-                : 'bg-[#fdf7ec] dark:bg-[#231d13] border-[#ead8ba] dark:border-[#493a21] text-[#5a4220] dark:text-[#ebd0a4]'
-            }`}
-          >
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <span
-                className={`w-2 h-2 rounded-full shrink-0 ${
-                  user ? 'bg-[#1f7a67] dark:bg-[#38b296]' : 'bg-[#b4691e] dark:bg-[#e29a4b]'
-                }`}
-              />
-              {user ? (
-                <span className="flex items-center gap-1.5 text-[#1c221b] dark:text-[#e1ebe0] truncate">
-                  <span className="font-semibold">Cloud Save On</span>
-                  <span className="text-[#8e988b]">·</span>
-                  <span className="text-[#852137] dark:text-[#f092a8] font-medium truncate">
-                    {user.email || user.id.substring(0, 8)}
-                  </span>
-                </span>
-              ) : (
-                <span className="font-medium leading-snug">
-                  You&apos;re in guest mode. Your work is lost when you close this tab. Sign in to save it.
-                </span>
-              )}
-            </div>
-
-            {!user && (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsAuthModalOpen(true)}
-                  className="px-2.5 py-1 rounded-lg bg-[#852137] hover:bg-[#6f192c] text-white flex items-center gap-1.5 font-semibold text-[11px] whitespace-nowrap transition-colors shadow-xs"
-                >
-                  <LogIn className="w-3 h-3" />
-                  <span>Sign in to save</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsGuestBannerDismissed(true)}
-                  aria-label="Dismiss guest mode banner"
-                  title="Dismiss"
-                  className="p-1 rounded-lg text-[#7d5e30] dark:text-[#d8b884] hover:bg-[#efe2ca] dark:hover:bg-[#362c1c] transition-colors"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        <SyncStatusBanner user={user} onSignIn={() => setIsAuthModalOpen(true)} />
 
         {/* Dynamic Section Container */}
         <main className="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto min-w-0">
@@ -2616,12 +2566,7 @@ function DevMatrixApp() {
       />
 
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#191c18] border border-[#3d523c] text-[#f5ece5] px-4 py-2.5 rounded-xl shadow-warm-lg arvify-section-enter text-xs font-mono flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-[#38b296]" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      {toastMessage && <Toast message={toastMessage} />}
     </div>
   );
 }
