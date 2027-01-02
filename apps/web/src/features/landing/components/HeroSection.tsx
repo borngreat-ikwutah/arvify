@@ -1,4 +1,4 @@
-import dashboardProduct from '../assets/arvify-dashboard-product.jpg';
+import { HeroWorkflowVisual } from './HeroWorkflowVisual';
 
 /**
  * Lean hero: one headline, one sentence, one primary action, then the
@@ -33,20 +33,9 @@ export function HeroSection() {
           </div>
         </div>
 
-        <figure className="mx-auto mt-14 w-full max-w-[1040px] sm:mt-20">
-          <div className="arvify-landing-editorial-frame relative overflow-hidden">
-            <img
-              src={dashboardProduct}
-              alt="The Arvify dashboard: autoships, workflows, assistants and starter templates in one workspace"
-              fetchPriority="high"
-              decoding="async"
-              className="block aspect-[16/10] w-full object-cover object-top"
-            />
-          </div>
-          <figcaption className="mt-4 text-center text-[13px] text-landing-muted">
-            The Arvify dashboard, with guest demo data.
-          </figcaption>
-        </figure>
+        <div className="mt-14 sm:mt-20">
+          <HeroWorkflowVisual />
+        </div>
       </div>
     </section>
   );
