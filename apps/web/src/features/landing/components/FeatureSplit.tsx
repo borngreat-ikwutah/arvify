@@ -5,8 +5,6 @@ interface FeatureSplitProps {
   body: string;
   imageSrc: string;
   imageAlt: string;
-  /** Photo credit line shown under the image, e.g. "Photo: … via … (CC BY 4.0)". */
-  credit: string;
   /** Flip the image to the right side. */
   reverse?: boolean;
   linkLabel?: string;
@@ -24,7 +22,6 @@ export function FeatureSplit({
   body,
   imageSrc,
   imageAlt,
-  credit,
   reverse = false,
   linkLabel,
   linkHref,
@@ -47,7 +44,6 @@ export function FeatureSplit({
               className="aspect-[4/3] w-full object-cover"
             />
           </div>
-          <figcaption className="mt-3 text-[12px] text-landing-muted">{credit}</figcaption>
         </figure>
 
         <div className={reverse ? 'lg:order-1' : undefined}>
