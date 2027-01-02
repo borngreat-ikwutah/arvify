@@ -16,8 +16,11 @@ export function ArvifyLogo({ className = '' }: { className?: string }) {
         <circle cx="26" cy="30" r="14" fill="#3d8a5c" opacity="0.92" />
         <ellipse cx="10" cy="12" rx="5" ry="3.2" fill="#ffffff" opacity="0.35" transform="rotate(-24 10 12)" />
       </svg>
-      <span className="text-[21px] sm:text-[24px] font-bold tracking-[-0.03em] leading-none text-landing-heading">
-        Arvify
+      <span className="inline-flex items-baseline gap-1.5 leading-none">
+        <span className="text-[21px] sm:text-[24px] font-bold tracking-[-0.03em] text-landing-heading">
+          Arvify
+        </span>
+        <span className="text-[11px] sm:text-[12px] font-semibold text-landing-muted">by Feghe</span>
       </span>
     </span>
   );

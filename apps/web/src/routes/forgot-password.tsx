@@ -5,7 +5,7 @@ import { sanitizeRedirect } from '@/features/auth/authSession';
 
 export const Route = createFileRoute('/forgot-password')({
   ssr: false,
-  head: () => landingHead('Forgot password · Arvify', 'Reset your Arvify password by email.'),
+  head: () => landingHead('Forgot password · Arvify by Feghe', 'Reset your Arvify password by email.'),
   validateSearch: (search: Record<string, unknown>) => ({
     redirect: sanitizeRedirect(search.redirect, '/app'),
   }),

@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { landingHead, OG_IMAGE_URL, WAITLIST_URL } from '@/features/landing/routeMeta';
 import { WaitlistPage } from '@/features/waitlist/WaitlistPage';
 
-const TITLE = 'Join the waitlist · Arvify';
+const TITLE = 'Join the waitlist · Arvify by Feghe';
 const DESCRIPTION =
   'Join the waitlist for first access to Arvify — convert workflows between Make, n8n, Zapier, and Dify, and share them without sharing your keys.';
 
@@ -32,9 +32,19 @@ export const Route = createFileRoute('/waitlist')({
               '@type': 'WebSite',
               '@id': 'https://arvify.space/#website',
               url: 'https://arvify.space/',
-              name: 'Arvify',
+              name: 'Arvify by Feghe',
+              alternateName: 'Arvify',
               description:
                 'Convert, test, and share AI workflows across Make, n8n, Zapier, and Dify — without sharing your keys.',
+              publisher: { '@id': 'https://arvify.space/#org' },
+            },
+            {
+              '@type': 'Organization',
+              '@id': 'https://arvify.space/#org',
+              name: 'Arvify by Feghe',
+              alternateName: 'Arvify',
+              url: 'https://arvify.space/',
+              logo: 'https://arvify.space/favicon.svg',
             },
           ],
         }),

@@ -14,21 +14,23 @@ import {
   MarketplaceSection,
   SafeSharingSection,
 } from './components/LandingSections';
-import { HomePillars, SubpageBreadcrumb, SubpageNextSteps } from './components/HomePillars';
+import { SubpageBreadcrumb, SubpageNextSteps } from './components/HomePillars';
+import { WaitlistSection } from './components/WaitlistSection';
+import { BuildAndShareSection } from './components/BuildAndShareSection';
 import { SearchModal } from './components/Modals';
 import { AuthProvider, useAuth } from '@/features/auth/AuthContext';
 import { getBalance, setActiveCreditsUser, subscribeCredits } from '@/features/credits/creditsService';
 import type { ExampleWorkflow } from './data/workflows';
 
 const PAGE_TITLES: Record<string, string> = {
-  '/': 'Arvify — Build, Convert & Share AI Workflows Safely',
-  '/how-it-works': 'How it works · Arvify',
-  '/convert': 'Convert workflows · Arvify',
-  '/safe-sharing': 'Safe sharing & version control · Arvify',
-  '/builder-apps': 'Builder apps · Arvify',
-  '/marketplace': 'Marketplace · Arvify',
-  '/credits': 'Credits & status · Arvify',
-  '/faq': 'FAQ · Arvify',
+  '/': 'Arvify by Feghe — Build, Convert & Share AI Workflows Safely',
+  '/how-it-works': 'How it works · Arvify by Feghe',
+  '/convert': 'Convert workflows · Arvify by Feghe',
+  '/safe-sharing': 'Safe sharing & version control · Arvify by Feghe',
+  '/builder-apps': 'Builder apps · Arvify by Feghe',
+  '/marketplace': 'Marketplace · Arvify by Feghe',
+  '/credits': 'Credits & status · Arvify by Feghe',
+  '/faq': 'FAQ · Arvify by Feghe',
 };
 
 function getInitialIsDark(): boolean {
@@ -188,9 +190,9 @@ function LandingPageInner({ currentPath = '/' }: { currentPath?: string }) {
       default:
         return (
           <>
-            <HeroSection onNavigate={handleNavigate} />
-            <HomePillars onNavigate={handleNavigate} />
-            <FinalCtaSection onNavigate={handleNavigate} />
+            <HeroSection />
+            <BuildAndShareSection onNavigate={handleNavigate} />
+            <WaitlistSection />
           </>
         );
     }
@@ -210,7 +212,6 @@ function LandingPageInner({ currentPath = '/' }: { currentPath?: string }) {
           isSignedIn={Boolean(userName)}
           userName={userName ?? ''}
           credits={credits}
-          onOpenSignIn={() => handleNavigate('/sign-in?redirect=/app')}
           onSignOut={() => void logout()}
           onNavigate={handleNavigate}
         />

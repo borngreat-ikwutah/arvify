@@ -1,59 +1,40 @@
-import { ArrowRight, Check } from 'lucide-react';
-import { Link } from '@tanstack/react-router';
-import { HeroConversionPanel } from './HeroConversionPanel';
+import { HeroWorkflowVisual } from './HeroWorkflowVisual';
 
-interface HeroSectionProps {
-  onNavigate: (path: string) => void;
-}
-
-export function HeroSection({ onNavigate: _onNavigate }: HeroSectionProps) {
-
+/**
+ * Lean hero: one headline, one sentence, one primary action, then the
+ * real product screen. Nothing else competes with the offer.
+ */
+export function HeroSection() {
   return (
-    <section className="px-5 pt-11 pb-12 sm:px-8 sm:pt-16 sm:pb-16 lg:px-12 lg:pt-20 lg:pb-20">
+    <section className="px-5 pt-14 pb-16 sm:px-8 sm:pt-24 sm:pb-20 lg:px-12 lg:pt-28">
       <div className="mx-auto max-w-[1120px]">
-        {/* Calm, centered headline block with generous whitespace */}
         <div className="mx-auto max-w-3xl text-center">
           <h1 className="arvify-landing-h1 text-balance text-landing-heading">
             Build it. Convert it. Share it safely.
           </h1>
-          <p className="mx-auto mt-5 max-w-[54ch] text-[16px] sm:text-[18px] leading-[1.6] text-landing-muted">
-            Create AI workflows in plain English, move them across Make, n8n, Zapier, and Dify, and
-            share them without sharing your keys.
+          <p className="mx-auto mt-5 max-w-[54ch] text-[17px] leading-relaxed text-landing-muted">
+            AI workflows in plain English — convert between Make, n8n, Zapier and Dify, and share
+            them without sharing your keys.
           </p>
 
-          <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row sm:gap-7">
-            <Link
-              to="/app"
-              preload="intent"
-              className="arvify-landing-btn-primary inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 px-7 text-[15px] font-semibold whitespace-nowrap"
+          <div className="mt-9 flex flex-col items-center justify-center gap-4 sm:flex-row sm:gap-7">
+            <a
+              href="#waitlist"
+              className="arvify-landing-btn-primary inline-flex min-h-[48px] w-full sm:w-auto items-center justify-center px-7 text-[15px] font-semibold whitespace-nowrap"
             >
-              Start building free
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <Link
-              to="/how-it-works"
-              preload="intent"
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 text-[15px] font-semibold text-landing-heading underline-offset-4 hover:underline whitespace-nowrap"
+              Get early access
+            </a>
+            <a
+              href="#how"
+              className="inline-flex min-h-[44px] items-center justify-center text-[15px] font-semibold text-landing-heading underline-offset-4 hover:underline whitespace-nowrap"
             >
-              How it works
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+              See how it works
+            </a>
           </div>
-          <ul className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] font-medium text-landing-muted">
-            {['50 free credits to start', 'No card required', 'Keys stay private in your Autoship'].map(
-              (item) => (
-                <li key={item} className="inline-flex items-center gap-1.5">
-                  <Check className="h-3.5 w-3.5 text-landing-accent" aria-hidden="true" />
-                  {item}
-                </li>
-              ),
-            )}
-          </ul>
         </div>
 
-        {/* Serene Option 2 editorial studio artwork */}
-        <div className="mt-10 sm:mt-14 lg:mt-16">
-          <HeroConversionPanel />
+        <div className="mt-14 sm:mt-20">
+          <HeroWorkflowVisual />
         </div>
       </div>
     </section>

@@ -5,7 +5,7 @@ import { getCurrentUserOnce, sanitizeRedirect } from '@/features/auth/authSessio
 
 export const Route = createFileRoute('/sign-up')({
   ssr: false,
-  head: () => landingHead('Create account · Arvify', 'Create an Arvify account and start with 50 free credits. No card required.'),
+  head: () => landingHead('Create account · Arvify by Feghe', 'Create an Arvify account and start with 50 free credits. No card required.'),
   validateSearch: (search: Record<string, unknown>) => ({
     redirect: sanitizeRedirect(search.redirect, '/app'),
   }),
